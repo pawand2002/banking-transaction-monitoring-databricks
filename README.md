@@ -2,6 +2,8 @@
 
 An end-to-end **medallion architecture** (bronze, silver, gold) built with **Lakeflow Spark Declarative Pipelines** (SQL) and deployed with **Databricks Asset Bundles**. It screens card, ATM, branch and wire transactions for AML and fraud patterns, keeps customer risk and KYC history, and produces a customer 360 and a data quality scorecard.
 
+> **Built end to end with [Claude Code](https://claude.com/claude-code)** by Anthropic, through conversation alone - no code was written by hand. See [Built with Claude Code](#built-with-claude-code).
+
 > All data in this repository is **synthetic**. The detection thresholds are illustrative demo values - tune them with your compliance team before any real use.
 
 ## Why this exists
@@ -190,6 +192,19 @@ databricks bundle run customer_medallion -t dev
 - **Always use new, date-stamped file names** (for example `transactions-2026-12-09-batch01.csv`). Auto Loader ingests only new files; overwriting a file may be skipped or loaded twice.
 - **Dev mode prefixes names** (`dev_<user>_customer_bronze`, ...). Prod uses the plain names.
 - **Table type changes need a full refresh.** Deploying this version over an older deployment whose `customers_silver` or `customers_bronze` had a different type or shape requires `--full-refresh-all` or a targeted refresh. A full refresh rebuilds those tables from the files in the landing folders.
+
+## Built with Claude Code
+
+This is a **no-code, prompt-driven project**. It was built by describing what was needed in plain English to [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant (model: Claude Sonnet 5.5). Claude Code produced everything in this repository:
+
+- the Databricks Asset Bundle configuration (`databricks.yml` and `resources/`)
+- the nine SQL transformations of the Lakeflow pipeline
+- the synthetic data generator and its expected results
+- this documentation and its diagrams
+
+It also deployed the bundle to a Databricks workspace, ran the pipeline in dev and prod, and checked the results against the expected answers. Along the way it found and fixed real problems, such as dev-mode schema renaming and table-type changes that need a full refresh.
+
+**A note on trust:** AI-generated code should be reviewed before you rely on it. The detection thresholds are demo values, and the repository contains no real customer data. Have a data engineer and your compliance team review it before any production use.
 
 ## License
 
