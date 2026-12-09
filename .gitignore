@@ -1,0 +1,15 @@
+# Databricks CLI local state
+.databricks/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Local-only material, not part of the published solution
+archive/
+data/banking_sample-2026-12-09/
+src/01_load_customers_2026-12-09.py
+*.log
+.env
+data/customers_sample-2026-12-09.csv

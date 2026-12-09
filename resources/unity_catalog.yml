@@ -1,0 +1,34 @@
+resources:
+  schemas:
+    banking_landing:
+      catalog_name: ${var.catalog}
+      name: banking_landing
+      comment: Landing zone for the banking feeds (customers, accounts, transactions)
+    customer_landing:
+      catalog_name: ${var.catalog}
+      name: customer_landing
+      comment: Landing zone - raw files as received
+    customer_bronze:
+      catalog_name: ${var.catalog}
+      name: customer_bronze
+      comment: Bronze - raw customer data, ingested as-is
+    customer_silver:
+      catalog_name: ${var.catalog}
+      name: customer_silver
+      comment: Silver - cleaned, validated, deduplicated customers
+    customer_gold:
+      catalog_name: ${var.catalog}
+      name: customer_gold
+      comment: Gold - data quality reports and business aggregates
+
+  volumes:
+    raw:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.customer_landing.name}
+      name: raw
+      comment: Drop customers.csv files here
+    banking_raw:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.banking_landing.name}
+      name: raw
+      comment: Drop date-stamped CSVs into customers/, accounts/ and transactions/ subfolders

@@ -1,0 +1,20 @@
+resources:
+  pipelines:
+    customer_medallion:
+      name: banking-transaction-monitoring-${bundle.target}
+      catalog: ${var.catalog}
+      schema: ${resources.schemas.customer_bronze.name}
+      serverless: true
+      continuous: false
+      root_path: ../src/customer_medallion
+      libraries:
+        - glob:
+            include: ../src/customer_medallion/transformations/**
+      # Referenced in the SQL files as ${catalog}, ${bronze_schema}, ${silver_schema}, ${gold_schema}, ${landing_path}.
+      # Schema names use resource references so the bundle creates the schemas first.
+      configuration:
+        catalog: ${var.catalog}
+        bronze_schema: ${resources.schemas.customer_bronze.name}
+        silver_schema: ${resources.schemas.customer_silver.name}
+        gold_schema: ${resources.schemas.customer_gold.name}
+        landing_path: ${var.landing_path}

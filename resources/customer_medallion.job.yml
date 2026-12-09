@@ -1,0 +1,8 @@
+resources:
+  jobs:
+    customer_medallion_job:
+      name: banking-monitoring-refresh-${bundle.target}
+      tasks:
+        - task_key: refresh_medallion_pipeline
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.customer_medallion.id}

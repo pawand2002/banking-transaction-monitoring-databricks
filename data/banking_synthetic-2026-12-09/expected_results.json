@@ -1,0 +1,31 @@
+{
+  "customers_bronze_rows": 221,
+  "customers_silver_total_rows_incl_history": 220,
+  "customers_silver_current_rows": 200,
+  "customers_with_history": 20,
+  "accounts_bronze_rows": 300,
+  "transactions_bronze_rows": 4865,
+  "transactions_quarantined_rows": 30,
+  "transactions_silver_rows": 4795,
+  "duplicate_rows_removed": 40,
+  "orphan_transactions": 12,
+  "suspicious_by_rule": {
+    "STRUCTURING": 12,
+    "LARGE_AMOUNT": 10,
+    "HIGH_RISK_COUNTRY": 15,
+    "VELOCITY": 20
+  },
+  "suspicious_total": 57,
+  "structuring_accounts": [
+    "A00034",
+    "A00042",
+    "A00047"
+  ],
+  "velocity_accounts": [
+    "A00169",
+    "A00202",
+    "A00239",
+    "A00242",
+    "A00255"
+  ]
+}
