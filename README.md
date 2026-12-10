@@ -1,3 +1,12 @@
+
+[![Databricks](https://img.shields.io/badge/Databricks-FF3621?style=for-the-badge&logo=databricks&logoColor=white)](https://databricks.com)
+[![Apache Spark](https://img.shields.io/badge/Apache_Spark-E25A1C?style=for-the-badge&logo=apachespark&logoColor=white)](https://spark.apache.org)
+[![Delta Lake](https://img.shields.io/badge/Delta_Lake-00ADD8?style=for-the-badge&logo=delta&logoColor=white)](https://delta.io)
+[![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
+![Unity Catalog](https://img.shields.io/badge/Governance-Unity%20Catalog-green)
+![Spark](https://img.shields.io/badge/Engine-Apache%20Spark-orange)
+[![LinkedIn](https://img.shields.io/badge/Connect-LinkedIn-blue?logo=linkedin)](https://www.linkedin.com/in/pawandubey1990/)
+
 # Banking Transaction Monitoring on Databricks
 
 An end-to-end **medallion architecture** (bronze, silver, gold) built with **Lakeflow Spark Declarative Pipelines** (SQL) and deployed with **Databricks Asset Bundles**. It screens card, ATM, branch and wire transactions for AML and fraud patterns, keeps customer risk and KYC history, and produces a customer 360 and a data quality scorecard.
