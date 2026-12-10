@@ -12,3 +12,24 @@ resources:
         - task_key: refresh_medallion_pipeline
           pipeline_task:
             pipeline_id: ${resources.pipelines.customer_medallion.id}
+        # Scores every transaction with the @prod fraud triage model after each refresh.
+        # Needs a registered model first: run the banking-fraud-triage-train job once per environment.
+        - task_key: score_transactions
+          depends_on:
+            - task_key: refresh_medallion_pipeline
+          environment_key: ml_env
+          notebook_task:
+            notebook_path: ../notebooks/fraud_triage_model-2026-12-10.py
+            base_parameters:
+              catalog: ${var.catalog}
+              silver_schema: ${resources.schemas.customer_silver.name}
+              gold_schema: ${resources.schemas.customer_gold.name}
+              mode: score
+      environments:
+        - environment_key: ml_env
+          spec:
+            client: "4"
+            dependencies:
+              - mlflow>=3.1
+              - xgboost
+              - scikit-learn

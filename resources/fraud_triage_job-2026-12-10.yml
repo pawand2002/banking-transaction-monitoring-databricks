@@ -1,0 +1,28 @@
+resources:
+  jobs:
+    fraud_triage_train_job:
+      name: banking-fraud-triage-train-${bundle.target}
+      # Manual job: trains the fraud triage model on the current silver data and alerts,
+      # registers it in Unity Catalog with alias @prod, then scores all transactions.
+      # Run it once per environment before the refresh job's scoring task, and again whenever you want to retrain.
+      # The MLflow experiment's parent folder must already exist:
+      #   databricks workspace mkdirs /Users/<you>/banking_fraud_<target>
+      tasks:
+        - task_key: train_and_score
+          environment_key: ml_env
+          notebook_task:
+            notebook_path: ../notebooks/fraud_triage_model-2026-12-10.py
+            base_parameters:
+              catalog: ${var.catalog}
+              silver_schema: ${resources.schemas.customer_silver.name}
+              gold_schema: ${resources.schemas.customer_gold.name}
+              experiment_path: /Users/${workspace.current_user.userName}/banking_fraud_${bundle.target}/mlflow_experiment
+              mode: train_and_score
+      environments:
+        - environment_key: ml_env
+          spec:
+            client: "4"
+            dependencies:
+              - mlflow>=3.1
+              - xgboost
+              - scikit-learn

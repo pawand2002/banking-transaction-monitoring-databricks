@@ -188,6 +188,17 @@ Transactions can also arrive as a live feed instead of files, using [Zerobus Ing
 
 Zerobus delivers at least once, so occasional duplicates are possible; silver already deduplicates by `transaction_id`. In the development run, the 34 streamed events produced exactly the expected 32 silver rows, 1 quarantined record, 1 removed duplicate, and 6 new alerts (2 structuring, 2 velocity, 1 large amount, 1 high-risk country).
 
+## Fraud triage model
+
+A machine learning model ranks every transaction by how alert-like it looks, so investigators can review the riskiest first. It is a **triage** aid on top of the rules, not a replacement for them.
+
+- **Model.** An XGBoost classifier trained in a serverless notebook, tracked with MLflow, and registered in Unity Catalog as `fraud_triage_model` with the alias `@prod`.
+- **Features.** Amount relative to the account's usual amount, hour and day, channel, direction, currency, account age, customer risk rating and KYC status, whether the counterparty country differs from the customer's, and the account's transaction counts over the last hour, day, and week. The explicit rule flags are not used as features.
+- **Output.** `customer_gold.transaction_risk_scores` has a 0 to 1 `risk_score`, a `risk_rank`, a `risk_band` (HIGH is the top 1%, MEDIUM the next 4%), the top contributing factors, and whether a rule also flagged the transaction.
+- **Jobs.** `banking-fraud-triage-train-<target>` trains, registers, and scores on demand. The refresh job has a `score_transactions` task that scores every transaction after each pipeline run. Run the training job once per environment before the first refresh.
+
+**Read the metrics with care.** The project has no confirmed fraud labels, so the model is trained on the rule alerts as proxy labels. Its cross-validated scores (ROC-AUC about 0.999 and recall in the top 5% of 100%) measure agreement with the rules, not the ability to find real fraud. With only 63 positive examples the numbers are noisy, and the stored scores for training rows are in-sample. The useful behavior is ranking: it gives mid-range scores to unflagged transactions that resemble early steps of a pattern, such as the first cash deposits just under 10,000 before the structuring rule fires on the third. Treat the `top_factors` text as a rough hint, not an explanation, and validate any model like this against confirmed cases before relying on it.
+
 ## Validation
 
 The generator creates deterministic synthetic feeds plus [data/banking_synthetic-2026-12-09/expected_results.json](data/banking_synthetic-2026-12-09/expected_results.json).
@@ -209,6 +220,8 @@ The pipeline was deployed and run in both dev and prod. All 15 recorded metrics 
 - [resources/banking_streaming_schema-2026-12-10.yml](resources/banking_streaming_schema-2026-12-10.yml) - schema for the real-time landing table
 - [src/streaming/](src/streaming/) - SQL that creates the Zerobus landing table
 - [scripts/stream_transactions-2026-12-10.py](scripts/stream_transactions-2026-12-10.py) - Zerobus event producer
+- [notebooks/fraud_triage_model-2026-12-10.py](notebooks/fraud_triage_model-2026-12-10.py) - fraud triage model: train, register, score
+- [resources/fraud_triage_job-2026-12-10.yml](resources/fraud_triage_job-2026-12-10.yml) - training job
 - [scripts/generate_banking_data-2026-12-09.py](scripts/generate_banking_data-2026-12-09.py) - synthetic data generator
 - [data/banking_synthetic-2026-12-09/](data/banking_synthetic-2026-12-09/) - generated CSVs and expected results
 
