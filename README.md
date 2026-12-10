@@ -96,18 +96,75 @@ flowchart LR
 ```
 
 ## Solution Architecture
-<p align="center">
-  <img src="docs/images/banking-architecture.png"
-       alt="Banking Transaction Monitoring Architecture on Databricks"
-       width="1000">
-</p>
 
-<p align="center">
-  <em>
-  Enterprise Banking Transaction Monitoring Platform built using Databricks Lakehouse,
-  Lakeflow Declarative Pipelines, Auto Loader, Auto CDC, Unity Catalog, and Asset Bundles.
-  </em>
-</p>
+flowchart TB
+
+    %% Sources
+    subgraph SRC["🏦 Banking Source Systems"]
+        CORE["Core Banking"]
+        CARD["Card Processing"]
+        ATM["ATM Network"]
+        WIRE["Wire Transfers"]
+        KYC["KYC / CRM"]
+    end
+
+    %% Ingestion
+    subgraph ING["🔴 Ingestion"]
+        AL["📥 Auto Loader"]
+        VOL["📁 Unity Catalog Volumes"]
+    end
+
+    %% Bronze
+    subgraph BRONZE["🟫 Bronze Layer - Raw Data"]
+        BC["Customers"]
+        BA["Accounts"]
+        BT["Transactions"]
+        META["Ingestion Metadata"]
+    end
+
+    %% Silver
+    subgraph SILVER["⬜ Silver Layer - Quality & CDC"]
+        CDC["🔄 Auto CDC"]
+        SCD1["📜 SCD Type 1"]
+        SCD2["📜 SCD Type 2"]
+        DQ["✅ Data Quality Rules"]
+        QUAR["🚨 Quarantine"]
+        DEDUP["🔍 Deduplication"]
+    end
+
+    %% Gold
+    subgraph GOLD["🟨 Gold Layer - Business Products"]
+        AML["🚨 AML Detection"]
+        FRAUD["🕵️ Fraud Monitoring"]
+        C360["👤 Customer 360"]
+        SCORE["📊 Data Quality Scorecard"]
+    end
+
+    %% Governance
+    subgraph GOV["🔵 Governance"]
+        UC["🏛 Unity Catalog"]
+        LINEAGE["🧬 Lineage"]
+        SEC["🔒 Access Control"]
+        META2["📚 Metadata"]
+    end
+
+    %% Consumers
+    subgraph CONS["🟢 Business Consumers"]
+        AMLTEAM["👮 AML Investigators"]
+        COMP["📋 Compliance Teams"]
+        BI["📊 Reporting & Analytics"]
+        AUDIT["📑 Audit & Regulatory"]
+    end
+
+    %% Flow
+    SRC --> ING
+    ING --> BRONZE
+    BRONZE --> SILVER
+    SILVER --> GOLD
+
+    GOV --- BRONZE
+    GOV --- SILVER
+   
 ┌──────────────────────────────────────────────┐
 │       Banking Transaction Monitoring         │
 │          Databricks Lakehouse Platform       │
