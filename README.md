@@ -276,6 +276,18 @@ The architecture is designed around:
 - Distributed Spark execution
 - Horizontal compute scaling
 
+## Target Reference Scale
+
+Illustrative sizing assumptions:
+
+- 1M+ transactions/day
+- Streaming and batch ingestion
+- Multi-environment deployment
+- Customer 360 analytics
+- AML monitoring workloads
+
+Actual capacity depends on cluster sizing, partitioning strategy, and workload characteristics.
+
 The same architecture pattern can be extended to significantly larger transaction volumes.
 ## Dashboard
 
