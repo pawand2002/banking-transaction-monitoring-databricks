@@ -158,6 +158,16 @@ An AI/BI (Lakeview) dashboard, **Banking Transaction Monitoring**, deploys with 
 
 It runs on a SQL warehouse looked up by name (`Serverless Starter Warehouse`); change it in [resources/banking_monitoring.dashboard.yml](resources/banking_monitoring.dashboard.yml) if yours differs.
 
+## Genie agent
+
+A Databricks Genie agent, **Banking Transaction Monitoring**, lets analysts ask plain-English questions of the gold layer. It is built on two governed Unity Catalog Metric Views and two tables:
+
+- **Metric Views:** `alert_metrics` (alert count, flagged value, customers with alerts, by rule, severity, channel, country, risk rating and KYC status) and `transaction_volume_metrics` (transactions, value and largest transaction by day, channel and direction). Definitions are in [src/metric_views/](src/metric_views/).
+- **Tables:** `customer_360` and `banking_data_quality`. Customer names are hidden, so answers use customer IDs.
+- **Quality check:** eight benchmark questions with known answers (for example 57 alerts, 32 alerted customers, 16 active customers without valid KYC) all returned the expected result in both dev and prod.
+
+Metric Views are not a native bundle resource, so [scripts/deploy_metric_views-2026-12-09.py](scripts/deploy_metric_views-2026-12-09.py) applies them, and [scripts/build_genie_agent-2026-12-09.py](scripts/build_genie_agent-2026-12-09.py) builds the agent definition. Genie answers are probabilistic, so review them before relying on them.
+
 ## Validation
 
 The generator creates deterministic synthetic feeds plus [data/banking_synthetic-2026-12-09/expected_results.json](data/banking_synthetic-2026-12-09/expected_results.json).
@@ -172,6 +182,9 @@ The pipeline was deployed and run in both dev and prod. All 15 recorded metrics 
 - [resources/customer_medallion.job.yml](resources/customer_medallion.job.yml) - pipeline refresh job
 - [resources/banking_monitoring.dashboard.yml](resources/banking_monitoring.dashboard.yml) - AI/BI dashboard resource
 - [src/dashboards/](src/dashboards/) - dashboard definition (`.lvdash.json`)
+- [src/metric_views/](src/metric_views/) - Unity Catalog Metric View definitions
+- [scripts/deploy_metric_views-2026-12-09.py](scripts/deploy_metric_views-2026-12-09.py) - applies the Metric Views
+- [scripts/build_genie_agent-2026-12-09.py](scripts/build_genie_agent-2026-12-09.py) - builds the Genie agent definition
 - [src/customer_medallion/transformations/](src/customer_medallion/transformations/) - SQL transformation files
 - [scripts/generate_banking_data-2026-12-09.py](scripts/generate_banking_data-2026-12-09.py) - synthetic data generator
 - [data/banking_synthetic-2026-12-09/](data/banking_synthetic-2026-12-09/) - generated CSVs and expected results
