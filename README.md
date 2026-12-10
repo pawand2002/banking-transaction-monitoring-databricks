@@ -15,58 +15,57 @@ A portfolio project demonstrating an end-to-end **banking lakehouse** for AML an
 
 ## 🚀 Solution Architecture
 
-```
-
+```mermaid
 flowchart TB
 
 subgraph SRC["🏦 Banking Source Systems"]
-CORE["Core Banking"]
-CARD["Card Processing"]
-ATM["ATM Network"]
-WIRE["Wire Transfers"]
-KYC["KYC / CRM"]
+    CORE["Core Banking"]
+    CARD["Card Processing"]
+    ATM["ATM Network"]
+    WIRE["Wire Transfers"]
+    KYC["KYC / CRM"]
 end
 
-subgraph ING["🔴 Ingestion"]
-AL["📥 Auto Loader"]
-VOL["📁 Unity Catalog Volumes"]
+subgraph ING["Ingestion"]
+    AL["Auto Loader"]
+    VOL["Unity Catalog Volumes"]
 end
 
-subgraph BRONZE["🟫 Bronze Layer - Raw Data"]
-BC["Customers"]
-BA["Accounts"]
-BT["Transactions"]
-META["Ingestion Metadata"]
+subgraph BRONZE["Bronze Layer - Raw Data"]
+    BC["Customers"]
+    BA["Accounts"]
+    BT["Transactions"]
+    META["Ingestion Metadata"]
 end
 
-subgraph SILVER["⬜ Silver Layer - Quality & CDC"]
-CDC["🔄 Auto CDC"]
-SCD1["📜 SCD Type 1"]
-SCD2["📜 SCD Type 2"]
-DQ["✅ Data Quality Rules"]
-QUAR["🚨 Quarantine"]
-DEDUP["🔍 Deduplication"]
+subgraph SILVER["Silver Layer - Quality & CDC"]
+    CDC["Auto CDC"]
+    SCD1["SCD Type 1"]
+    SCD2["SCD Type 2"]
+    DQ["Data Quality Rules"]
+    QUAR["Quarantine"]
+    DEDUP["Deduplication"]
 end
 
-subgraph GOLD["🟨 Gold Layer - Business Products"]
-AML["🚨 AML Detection"]
-FRAUD["🕵 Fraud Monitoring"]
-C360["👤 Customer 360"]
-SCORE["📊 Data Quality Scorecard"]
+subgraph GOLD["Gold Layer - Business Products"]
+    AML["AML Detection"]
+    FRAUD["Fraud Monitoring"]
+    C360["Customer 360"]
+    SCORE["Data Quality Scorecard"]
 end
 
-subgraph GOV["🔵 Governance"]
-UC["🏛 Unity Catalog"]
-LINEAGE["🧬 Data Lineage"]
-SEC["🔒 Access Control"]
-META2["📚 Metadata"]
+subgraph GOV["Governance"]
+    UC["Unity Catalog"]
+    LINEAGE["Data Lineage"]
+    SEC["Access Control"]
+    META2["Metadata"]
 end
 
-subgraph CONS["🟢 Business Consumers"]
-AMLTEAM["👮 AML Investigators"]
-COMP["📋 Compliance Teams"]
-BI["📊 Reporting & Analytics"]
-AUDIT["📑 Audit & Regulatory"]
+subgraph CONS["Business Consumers"]
+    AMLTEAM["AML Investigators"]
+    COMP["Compliance Teams"]
+    BI["Reporting & Analytics"]
+    AUDIT["Audit & Regulatory"]
 end
 
 SRC --> ING
@@ -79,10 +78,7 @@ GOV --- SILVER
 GOV --- GOLD
 
 GOLD --> CONS
-
 ```
-
----
 
 ## Project at a glance
 
