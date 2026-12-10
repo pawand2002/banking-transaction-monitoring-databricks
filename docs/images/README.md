@@ -1,6 +1,6 @@
 # Screenshots
 
-The README embeds the five images in this folder. They are placeholders until real screenshots are added.
+The README embeds the five images in this folder. All five are real screenshots of the synthetic data.
 
 To replace one, save your screenshot as a PNG with the **same file name**, overwriting the placeholder. The README needs no other change.
 

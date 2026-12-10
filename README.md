@@ -51,7 +51,7 @@ Banks need to identify suspicious activity, demonstrate that data is trustworthy
 
 ## Screenshots
 
-> The images below are placeholders until real screenshots are added. See [docs/images](docs/images/README.md).
+> The images are real screenshots of the synthetic data. See [docs/images](docs/images/README.md).
 
 **Executive summary dashboard**
 

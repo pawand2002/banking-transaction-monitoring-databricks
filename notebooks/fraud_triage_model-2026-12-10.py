@@ -41,7 +41,7 @@ WITH cust AS (SELECT * FROM {SILVER}.customers_silver WHERE __END_AT IS NULL),
 base AS (
   SELECT t.transaction_id, t.account_id, t.txn_timestamp, CAST(t.amount AS DOUBLE) AS amount,
          t.currency, t.channel, t.direction, t.counterparty_country,
-         a.opened_date, c.country AS customer_country, c.risk_rating, c.kyc_status
+         a.customer_id, a.opened_date, c.country AS customer_country, c.risk_rating, c.kyc_status
   FROM {SILVER}.transactions_silver t
   LEFT JOIN {SILVER}.accounts_silver a USING (account_id)
   LEFT JOIN cust c ON a.customer_id = c.customer_id
@@ -61,7 +61,7 @@ w AS (
         RANGE BETWEEN 604800 PRECEDING AND CURRENT ROW) AS cash_credits_7d
   FROM base
 )
-SELECT transaction_id, account_id, txn_timestamp, amount,
+SELECT transaction_id, account_id, customer_id, txn_timestamp, amount,
        log1p(amount) AS log_amount,
        hour(txn_timestamp) AS hour_of_day,
        dayofweek(txn_timestamp) AS day_of_week,
@@ -185,7 +185,7 @@ if MODE in ("score", "train_and_score"):
         top = np.argsort(-contribs[row_i])[:3]
         reasons.append("; ".join(f"{names[j]}={Xt[row_i, j]:.4g}" for j in top if contribs[row_i, j] > 0))
 
-    out = df[["transaction_id", "account_id", "txn_timestamp", "amount", "flagged"]].copy()
+    out = df[["transaction_id", "account_id", "customer_id", "txn_timestamp", "amount", "flagged"]].copy()
     out["risk_score"] = score
     out["risk_rank"] = out["risk_score"].rank(ascending=False, method="first").astype(int)
     pct = out["risk_rank"] / len(out)
