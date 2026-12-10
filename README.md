@@ -13,6 +13,10 @@ A portfolio project demonstrating an end-to-end **banking lakehouse** for AML an
 
 ## 🚀 Solution Architecture
 
+---
+
+## 🚀 Solution Architecture
+
 ```
 
 flowchart TB
@@ -79,6 +83,8 @@ GOV --- GOLD
 GOLD --> CONS
 
 ```
+
+---
 
 ## Project at a glance
 
