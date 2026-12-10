@@ -197,11 +197,12 @@ It runs on a SQL warehouse looked up by name (`Serverless Starter Warehouse`); c
 
 ## Genie agent
 
-A Databricks Genie agent, **Banking Transaction Monitoring**, lets analysts ask plain-English questions of the gold layer. It is built on two governed Unity Catalog Metric Views and two tables:
+A Databricks Genie agent, **Banking Transaction Monitoring**, lets analysts ask plain-English questions of the gold layer. It is built on two governed Unity Catalog Metric Views and three tables:
 
 - **Metric Views:** `alert_metrics` (alert count, flagged value, customers with alerts, by rule, severity, channel, country, risk rating and KYC status) and `transaction_volume_metrics` (transactions, value and largest transaction by day, channel and direction). Definitions are in [src/metric_views/](src/metric_views/).
-- **Tables:** `customer_360` and `banking_data_quality`. Customer names are hidden, so answers use customer IDs.
-- **Quality check:** eight benchmark questions with known answers (for example 57 alerts, 32 alerted customers, 16 active customers without valid KYC) all returned the expected result in both dev and prod.
+- **Tables:** `customer_360`, `banking_data_quality` and `transaction_risk_scores`. Customer names are hidden, so answers use customer IDs.
+- **Risk scores:** `transaction_risk_scores` holds the fraud triage model's score, rank and risk band (HIGH, MEDIUM, LOW) for every transaction, joined to `customer_360` on `customer_id`. Analysts can ask for the highest-scored transactions or for the transactions the model scores as risky but the rules did not flag. The agent describes scores as a model-based ranking trained on rule alerts, not proof of fraud.
+- **Quality check:** eleven benchmark questions with known answers (for example 63 alerts, 36 alerted customers, 48 HIGH-band transactions, 11 model-only review items) all returned the expected result in both dev and prod.
 
 Metric Views are not a native bundle resource, so [scripts/deploy_metric_views-2026-12-09.py](scripts/deploy_metric_views-2026-12-09.py) applies them, and [scripts/build_genie_agent-2026-12-09.py](scripts/build_genie_agent-2026-12-09.py) builds the agent definition. Genie answers are probabilistic, so review them before relying on them.
 
