@@ -11,6 +11,75 @@ A portfolio project demonstrating an end-to-end **banking lakehouse** for AML an
 
 > **Validation:** all 15 generated-data checks passed in both dev and prod. The source data is synthetic, and the detection thresholds are illustrative—not production compliance rules.
 
+## 🚀 Solution Architecture
+
+```
+
+flowchart TB
+
+subgraph SRC["🏦 Banking Source Systems"]
+CORE["Core Banking"]
+CARD["Card Processing"]
+ATM["ATM Network"]
+WIRE["Wire Transfers"]
+KYC["KYC / CRM"]
+end
+
+subgraph ING["🔴 Ingestion"]
+AL["📥 Auto Loader"]
+VOL["📁 Unity Catalog Volumes"]
+end
+
+subgraph BRONZE["🟫 Bronze Layer - Raw Data"]
+BC["Customers"]
+BA["Accounts"]
+BT["Transactions"]
+META["Ingestion Metadata"]
+end
+
+subgraph SILVER["⬜ Silver Layer - Quality & CDC"]
+CDC["🔄 Auto CDC"]
+SCD1["📜 SCD Type 1"]
+SCD2["📜 SCD Type 2"]
+DQ["✅ Data Quality Rules"]
+QUAR["🚨 Quarantine"]
+DEDUP["🔍 Deduplication"]
+end
+
+subgraph GOLD["🟨 Gold Layer - Business Products"]
+AML["🚨 AML Detection"]
+FRAUD["🕵 Fraud Monitoring"]
+C360["👤 Customer 360"]
+SCORE["📊 Data Quality Scorecard"]
+end
+
+subgraph GOV["🔵 Governance"]
+UC["🏛 Unity Catalog"]
+LINEAGE["🧬 Data Lineage"]
+SEC["🔒 Access Control"]
+META2["📚 Metadata"]
+end
+
+subgraph CONS["🟢 Business Consumers"]
+AMLTEAM["👮 AML Investigators"]
+COMP["📋 Compliance Teams"]
+BI["📊 Reporting & Analytics"]
+AUDIT["📑 Audit & Regulatory"]
+end
+
+SRC --> ING
+ING --> BRONZE
+BRONZE --> SILVER
+SILVER --> GOLD
+
+GOV --- BRONZE
+GOV --- SILVER
+GOV --- GOLD
+
+GOLD --> CONS
+
+```
+
 ## Project at a glance
 
 | Area | Implementation |
@@ -95,147 +164,6 @@ flowchart LR
     class CORE,CARD,CHAN,KYC,FUT,AML,BI,REG,CASE todo
 ```
 
-## Solution Architecture
-
-flowchart TB
-
-    %% Sources
-    subgraph SRC["🏦 Banking Source Systems"]
-        CORE["Core Banking"]
-        CARD["Card Processing"]
-        ATM["ATM Network"]
-        WIRE["Wire Transfers"]
-        KYC["KYC / CRM"]
-    end
-
-    %% Ingestion
-    subgraph ING["🔴 Ingestion"]
-        AL["📥 Auto Loader"]
-        VOL["📁 Unity Catalog Volumes"]
-    end
-
-    %% Bronze
-    subgraph BRONZE["🟫 Bronze Layer - Raw Data"]
-        BC["Customers"]
-        BA["Accounts"]
-        BT["Transactions"]
-        META["Ingestion Metadata"]
-    end
-
-    %% Silver
-    subgraph SILVER["⬜ Silver Layer - Quality & CDC"]
-        CDC["🔄 Auto CDC"]
-        SCD1["📜 SCD Type 1"]
-        SCD2["📜 SCD Type 2"]
-        DQ["✅ Data Quality Rules"]
-        QUAR["🚨 Quarantine"]
-        DEDUP["🔍 Deduplication"]
-    end
-
-    %% Gold
-    subgraph GOLD["🟨 Gold Layer - Business Products"]
-        AML["🚨 AML Detection"]
-        FRAUD["🕵️ Fraud Monitoring"]
-        C360["👤 Customer 360"]
-        SCORE["📊 Data Quality Scorecard"]
-    end
-
-    %% Governance
-    subgraph GOV["🔵 Governance"]
-        UC["🏛 Unity Catalog"]
-        LINEAGE["🧬 Lineage"]
-        SEC["🔒 Access Control"]
-        META2["📚 Metadata"]
-    end
-
-    %% Consumers
-    subgraph CONS["🟢 Business Consumers"]
-        AMLTEAM["👮 AML Investigators"]
-        COMP["📋 Compliance Teams"]
-        BI["📊 Reporting & Analytics"]
-        AUDIT["📑 Audit & Regulatory"]
-    end
-
-    %% Flow
-    SRC --> ING
-    ING --> BRONZE
-    BRONZE --> SILVER
-    SILVER --> GOLD
-
-    GOV --- BRONZE
-    GOV --- SILVER
-   
-┌──────────────────────────────────────────────┐
-│       Banking Transaction Monitoring         │
-│          Databricks Lakehouse Platform       │
-└──────────────────────────────────────────────┘
-
-
-🏦 Banking Systems
-───────────────────────────────────────────────
-💳 Card Processor
-🏧 ATM Network
-🏢 Branch Operations
-👤 KYC / CRM
-💸 Wire Transfers
-        │
-        ▼
-
-🔴 INGESTION
-───────────────────────────────────────────────
-📥 Auto Loader
-📂 Landing Volume
-⚡ Streaming Ready
-        │
-        ▼
-
-🟫 BRONZE
-───────────────────────────────────────────────
-📄 Raw Transactions
-📄 Raw Accounts
-📄 Raw Customers
-📌 Source Metadata
-        │
-        ▼
-
-⬜ SILVER
-───────────────────────────────────────────────
-🔄 Auto CDC
-📜 SCD Type 1
-📜 SCD Type 2
-✅ Data Quality Rules
-🚨 Quarantine Processing
-🔍 Deduplication
-        │
-        ▼
-
-🟨 GOLD
-───────────────────────────────────────────────
-🚨 AML Detection
-🕵 Fraud Monitoring
-👤 Customer 360
-📈 Transaction Analytics
-📊 Data Quality Scorecard
-        │
-        ▼
-
-🔵 GOVERNANCE
-───────────────────────────────────────────────
-🏛 Unity Catalog
-🔒 Access Control
-🧬 Lineage
-📚 Metadata
-        │
-        ▼
-
-🟢 BUSINESS CONSUMERS
-───────────────────────────────────────────────
-👮 AML Investigators
-📊 Business Analytics
-📋 Regulatory Reporting
-💼 Compliance Teams
-
-**Implemented scope:** CSV file ingestion, the medallion pipeline, data-quality outputs, and Unity Catalog governance. Source systems, streaming connectors, dashboards, and case-management integrations are illustrative and not provided.
 
 ## Medallion architecture
 
