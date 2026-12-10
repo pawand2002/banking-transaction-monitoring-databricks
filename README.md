@@ -26,6 +26,11 @@ An end-to-end **banking lakehouse** for detecting suspicious activity and mainta
 | Monitoring | Large amount, high-risk country, structuring, and velocity rules |
 | Deployment | Databricks Asset Bundles with separate dev and prod targets |
 | Validation | 15 recorded metrics matched in both dev and prod |
+| Analytics | AI/BI Dashboard |
+| Natural Language | Databricks Genie |
+| Machine Learning | MLflow + Fraud Triage Model |
+| Streaming | Zerobus Ingest |
+| Governance | Unity Catalog + Metric Views |
 
 ## Skills demonstrated
 
@@ -48,6 +53,24 @@ Banks need to identify suspicious activity, demonstrate that data is trustworthy
 | Preserve customer history | SCD Type 2 risk rating, KYC status, and country history |
 | Improve trust in the data | Expectations, quarantine, and `banking_data_quality` |
 | Create one customer view | `customer_360` combines profile, accounts, activity, and alerts |
+
+## Why Databricks
+
+This solution uses Databricks to unify data engineering, governance, analytics, machine learning, and natural-language experiences within a single Lakehouse platform.
+
+Key capabilities demonstrated include:
+
+- Auto Loader for scalable incremental ingestion
+- Lakeflow Spark Declarative Pipelines for managed data processing
+- Auto CDC for simplified change-data capture
+- Delta Lake for reliable ACID-compliant storage
+- Unity Catalog for centralized governance and lineage
+- AI/BI Dashboards for business insights
+- Genie for natural-language analytics
+- MLflow and Model Registry for machine-learning lifecycle management
+- Databricks Asset Bundles for repeatable environment deployments
+
+The result is a unified architecture that supports batch processing, streaming ingestion, analytics, governance, and machine learning without requiring multiple technologies or data copies.
 
 ## Solution Architecture
 
@@ -185,6 +208,75 @@ These rules are demonstration logic, not approved AML or fraud policies.
 - Duplicate `transaction_id` values are collapsed to one row.
 - Transactions referencing an unknown account are retained and counted as orphans in the quality scorecard.
 
+## Operational Monitoring
+
+The platform includes multiple monitoring points to support operational visibility and troubleshooting.
+
+### Pipeline Health
+
+- Lakeflow pipeline execution status
+- Pipeline refresh duration
+- Bronze, Silver, and Gold row counts
+- Auto CDC processing health
+
+### Data Quality Monitoring
+
+- Quarantined transaction volume
+- Duplicate transaction counts
+- Orphan transaction counts
+- Validation rule failures
+- Data quality scorecard metrics
+
+### Streaming Monitoring
+
+- Zerobus ingestion volume
+- Stream processing latency
+- Duplicate-event rate
+- Landing table growth
+
+### Business Monitoring
+
+- Daily alert volume
+- Alert rate trends
+- High-risk transaction counts
+- Customer risk distribution
+
+### Operational Alerts (Production Example)
+
+Potential alert conditions include:
+
+- Pipeline failures
+- Missing source feeds
+- Sudden increase in quarantined records
+- Unusual alert-rate spikes
+- Streaming ingestion delays
+- Data freshness SLA breaches
+
+The `banking_data_quality` gold dataset acts as the primary operational scorecard for monitoring pipeline health and data completeness.
+
+## Security & Governance
+
+This solution demonstrates:
+
+- Unity Catalog governance
+- Schema-level permissions
+- Service principal authentication
+- Least-privilege access patterns
+- Development and production environment isolation
+
+All customer, account, and transaction data is synthetic.
+
+## Scalability Considerations
+
+The architecture is designed around:
+
+- Incremental ingestion using Auto Loader
+- Streaming and batch processing
+- Delta Lake storage
+- Distributed Spark execution
+- Horizontal compute scaling
+
+The same architecture pattern can be extended to significantly larger transaction volumes.
 ## Dashboard
 
 An AI/BI (Lakeview) dashboard, **Banking Transaction Monitoring**, deploys with the bundle and reads the gold tables:
