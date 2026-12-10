@@ -11,8 +11,6 @@ A portfolio project demonstrating an end-to-end **banking lakehouse** for AML an
 
 > **Validation:** all 15 generated-data checks passed in both dev and prod. The source data is synthetic, and the detection thresholds are illustrative—not production compliance rules.
 
-## 🚀 Solution Architecture
-
 ---
 
 ## 🚀 Solution Architecture
