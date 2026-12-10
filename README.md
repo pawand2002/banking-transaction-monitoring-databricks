@@ -59,6 +59,11 @@ flowchart LR
         LT[transactions/]
     end
 
+    subgraph Z[Real-time feed]
+        ZP["Producer app<br/>Zerobus Ingest SDK"]
+        ZR[transactions_stream_raw]
+    end
+
     subgraph B["BRONZE - raw, as received"]
         BC[customers_bronze]
         BA[accounts_bronze]
@@ -83,6 +88,8 @@ flowchart LR
     LC -->|Auto Loader| BC
     LA -->|Auto Loader| BA
     LT -->|Auto Loader| BT
+    ZP -->|push, about 5 s| ZR
+    ZR -->|append flow| BT
 
     BC -->|Auto CDC| SC
     BA -->|Auto CDC| SA
@@ -109,7 +116,8 @@ flowchart LR
 | Layer | Schema | Dataset | Implementation | Purpose |
 |---|---|---|---|---|
 | Landing | Volume folder | `customers/`, `accounts/`, `transactions/` | Date-stamped CSV files | Separate source feeds |
-| Bronze | `customer_bronze` | `customers_bronze`, `accounts_bronze`, `transactions_bronze` | Streaming tables with Auto Loader | Preserve raw rows and ingestion metadata |
+| Streaming landing | `banking_streaming` | `transactions_stream_raw` | Managed Delta table filled by Zerobus Ingest | Receive real-time transaction events |
+| Bronze | `customer_bronze` | `customers_bronze`, `accounts_bronze`, `transactions_bronze` | Streaming tables with Auto Loader; `transactions_bronze` also has a second append flow from the Zerobus table | Preserve raw rows and ingestion metadata |
 | Silver | `customer_silver` | `customers_silver` | Streaming table with Auto CDC SCD Type 2 | Preserve historical customer risk, KYC, and country |
 | Silver | `customer_silver` | `accounts_silver` | Streaming table with Auto CDC SCD Type 1 | Maintain current account state |
 | Silver | `customer_silver` | `transactions_valid`, `transactions_silver` | Streaming tables | Apply expectations, then deduplicate by `transaction_id` |
@@ -168,6 +176,18 @@ A Databricks Genie agent, **Banking Transaction Monitoring**, lets analysts ask 
 
 Metric Views are not a native bundle resource, so [scripts/deploy_metric_views-2026-12-09.py](scripts/deploy_metric_views-2026-12-09.py) applies them, and [scripts/build_genie_agent-2026-12-09.py](scripts/build_genie_agent-2026-12-09.py) builds the agent definition. Genie answers are probabilistic, so review them before relying on them.
 
+## Real-time streaming
+
+Transactions can also arrive as a live feed instead of files, using [Zerobus Ingest](https://docs.databricks.com/aws/en/ingestion/zerobus-overview): a producer pushes events and they land in a Unity Catalog Delta table in about five seconds, with no message broker to run.
+
+1. **Landing table.** `transactions_stream_raw` (schema `banking_streaming`) is created once per environment from [src/streaming/create_transactions_stream_raw-2026-12-10.sql](src/streaming/create_transactions_stream_raw-2026-12-10.sql), because Zerobus never creates or alters tables.
+2. **Access.** A service principal gets `USE CATALOG`, `USE SCHEMA`, and `MODIFY` plus `SELECT` on that one table only. Its OAuth secret stays in a local, git-ignored file.
+3. **Producer.** [scripts/stream_transactions-2026-12-10.py](scripts/stream_transactions-2026-12-10.py) pushes 34 deterministic events with a non-blocking send and an acknowledgment callback. They include planted structuring, velocity, large-amount, and high-risk-country cases, one duplicate, and one invalid record. `--dry-run` prints the events without sending.
+4. **Pipeline.** [10_transactions_stream_flow-2026-12-10.sql](src/customer_medallion/transformations/10_transactions_stream_flow-2026-12-10.sql) is a second append flow into `transactions_bronze`, so silver, quarantine, gold, the dashboard, and Genie need no changes.
+5. **Schedule.** The refresh job has a 5-minute schedule, created paused. Un-pause it to process new events automatically.
+
+Zerobus delivers at least once, so occasional duplicates are possible; silver already deduplicates by `transaction_id`. In the development run, the 34 streamed events produced exactly the expected 32 silver rows, 1 quarantined record, 1 removed duplicate, and 6 new alerts (2 structuring, 2 velocity, 1 large amount, 1 high-risk country).
+
 ## Validation
 
 The generator creates deterministic synthetic feeds plus [data/banking_synthetic-2026-12-09/expected_results.json](data/banking_synthetic-2026-12-09/expected_results.json).
@@ -186,6 +206,9 @@ The pipeline was deployed and run in both dev and prod. All 15 recorded metrics 
 - [scripts/deploy_metric_views-2026-12-09.py](scripts/deploy_metric_views-2026-12-09.py) - applies the Metric Views
 - [scripts/build_genie_agent-2026-12-09.py](scripts/build_genie_agent-2026-12-09.py) - builds the Genie agent definition
 - [src/customer_medallion/transformations/](src/customer_medallion/transformations/) - SQL transformation files
+- [resources/banking_streaming_schema-2026-12-10.yml](resources/banking_streaming_schema-2026-12-10.yml) - schema for the real-time landing table
+- [src/streaming/](src/streaming/) - SQL that creates the Zerobus landing table
+- [scripts/stream_transactions-2026-12-10.py](scripts/stream_transactions-2026-12-10.py) - Zerobus event producer
 - [scripts/generate_banking_data-2026-12-09.py](scripts/generate_banking_data-2026-12-09.py) - synthetic data generator
 - [data/banking_synthetic-2026-12-09/](data/banking_synthetic-2026-12-09/) - generated CSVs and expected results
 
@@ -257,7 +280,7 @@ The commands below describe how to rerun this already-built solution in another 
 
 - All customer, account, and transaction records are synthetic.
 - Detection thresholds require tuning and compliance review before real use.
-- The repository does not connect to operational systems or streaming sources.
+- The repository does not connect to operational systems. The real-time feed comes from a simulator script, not a live core banking system, and Kafka and Lakeflow Connect sources are not implemented.
 - Dashboards, investigator workflows, and case management are not implemented.
 - This project demonstrates an analytics and monitoring pattern, not a production AML system.
 

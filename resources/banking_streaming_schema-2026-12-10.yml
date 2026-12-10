@@ -1,0 +1,6 @@
+resources:
+  schemas:
+    banking_streaming:
+      catalog_name: ${var.catalog}
+      name: banking_streaming
+      comment: Streaming landing - real-time transaction events pushed with Zerobus Ingest

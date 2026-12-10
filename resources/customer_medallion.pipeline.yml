@@ -18,3 +18,4 @@ resources:
         silver_schema: ${resources.schemas.customer_silver.name}
         gold_schema: ${resources.schemas.customer_gold.name}
         landing_path: ${var.landing_path}
+        stream_schema: ${resources.schemas.banking_streaming.name}

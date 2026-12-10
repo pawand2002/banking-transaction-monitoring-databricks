@@ -2,6 +2,12 @@ resources:
   jobs:
     customer_medallion_job:
       name: banking-monitoring-refresh-${bundle.target}
+      # Picks up streamed events every 5 minutes. Created PAUSED: un-pause it in the Jobs UI
+      # (or set pause_status: UNPAUSED) when you want the pipeline to run on a schedule.
+      schedule:
+        quartz_cron_expression: "0 0/5 * * * ?"
+        timezone_id: UTC
+        pause_status: PAUSED
       tasks:
         - task_key: refresh_medallion_pipeline
           pipeline_task:
