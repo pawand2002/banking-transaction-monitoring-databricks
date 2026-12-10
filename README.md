@@ -95,6 +95,89 @@ flowchart LR
     class CORE,CARD,CHAN,KYC,FUT,AML,BI,REG,CASE todo
 ```
 
+## Solution Architecture
+<p align="center">
+  <img src="docs/images/banking-architecture.png"
+       alt="Banking Transaction Monitoring Architecture on Databricks"
+       width="1000">
+</p>
+
+<p align="center">
+  <em>
+  Enterprise Banking Transaction Monitoring Platform built using Databricks Lakehouse,
+  Lakeflow Declarative Pipelines, Auto Loader, Auto CDC, Unity Catalog, and Asset Bundles.
+  </em>
+</p>
+┌──────────────────────────────────────────────┐
+│       Banking Transaction Monitoring         │
+│          Databricks Lakehouse Platform       │
+└──────────────────────────────────────────────┘
+
+
+🏦 Banking Systems
+───────────────────────────────────────────────
+💳 Card Processor
+🏧 ATM Network
+🏢 Branch Operations
+👤 KYC / CRM
+💸 Wire Transfers
+        │
+        ▼
+
+🔴 INGESTION
+───────────────────────────────────────────────
+📥 Auto Loader
+📂 Landing Volume
+⚡ Streaming Ready
+        │
+        ▼
+
+🟫 BRONZE
+───────────────────────────────────────────────
+📄 Raw Transactions
+📄 Raw Accounts
+📄 Raw Customers
+📌 Source Metadata
+        │
+        ▼
+
+⬜ SILVER
+───────────────────────────────────────────────
+🔄 Auto CDC
+📜 SCD Type 1
+📜 SCD Type 2
+✅ Data Quality Rules
+🚨 Quarantine Processing
+🔍 Deduplication
+        │
+        ▼
+
+🟨 GOLD
+───────────────────────────────────────────────
+🚨 AML Detection
+🕵 Fraud Monitoring
+👤 Customer 360
+📈 Transaction Analytics
+📊 Data Quality Scorecard
+        │
+        ▼
+
+🔵 GOVERNANCE
+───────────────────────────────────────────────
+🏛 Unity Catalog
+🔒 Access Control
+🧬 Lineage
+📚 Metadata
+        │
+        ▼
+
+🟢 BUSINESS CONSUMERS
+───────────────────────────────────────────────
+👮 AML Investigators
+📊 Business Analytics
+📋 Regulatory Reporting
+💼 Compliance Teams
+
 **Implemented scope:** CSV file ingestion, the medallion pipeline, data-quality outputs, and Unity Catalog governance. Source systems, streaming connectors, dashboards, and case-management integrations are illustrative and not provided.
 
 ## Medallion architecture
