@@ -1,34 +1,53 @@
-
 [![Databricks](https://img.shields.io/badge/Databricks-FF3621?style=for-the-badge&logo=databricks&logoColor=white)](https://databricks.com)
 [![Apache Spark](https://img.shields.io/badge/Apache_Spark-E25A1C?style=for-the-badge&logo=apachespark&logoColor=white)](https://spark.apache.org)
 [![Delta Lake](https://img.shields.io/badge/Delta_Lake-00ADD8?style=for-the-badge&logo=delta&logoColor=white)](https://delta.io)
 [![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
-![Unity Catalog](https://img.shields.io/badge/Governance-Unity%20Catalog-green)
-![Spark](https://img.shields.io/badge/Engine-Apache%20Spark-orange)
+[![Unity Catalog](https://img.shields.io/badge/Governance-Unity%20Catalog-green)](https://docs.databricks.com/aws/en/data-governance/unity-catalog/)
 [![LinkedIn](https://img.shields.io/badge/Connect-LinkedIn-blue?logo=linkedin)](https://www.linkedin.com/in/pawandubey1990/)
 
 # Banking Transaction Monitoring on Databricks
 
-An end-to-end **medallion architecture** (bronze, silver, gold) built with **Lakeflow Spark Declarative Pipelines** (SQL) and deployed with **Databricks Asset Bundles**. It screens card, ATM, branch and wire transactions for AML and fraud patterns, keeps customer risk and KYC history, and produces a customer 360 and a data quality scorecard.
+A portfolio project demonstrating an end-to-end **banking lakehouse** for AML and fraud monitoring. It uses **Lakeflow Spark Declarative Pipelines**, **Delta Lake**, **Unity Catalog**, and **Databricks Asset Bundles** to transform synthetic banking files into governed, business-ready monitoring outputs.
 
-> **Built end to end with [Claude Code](https://claude.com/claude-code)** by Anthropic, through conversation alone - no code was written by hand. See [Built with Claude Code](#built-with-claude-code).
+> **Validation:** all 15 generated-data checks passed in both dev and prod. The source data is synthetic, and the detection thresholds are illustrative—not production compliance rules.
 
-> All data in this repository is **synthetic**. The detection thresholds are illustrative demo values - tune them with your compliance team before any real use.
+## Project at a glance
 
-## Why this exists
-
-Banks must spot suspicious activity early, prove their data is trustworthy, and keep a clean history of who a customer was at the time of each transaction. This project shows how to do that on one governed lakehouse platform:
-
-| Business need | How the pipeline answers it |
+| Area | Implementation |
 |---|---|
-| Detect suspicious transactions | Rule-based screening in `suspicious_transactions` |
-| Know your customer, over time | SCD Type 2 history of risk rating, KYC status and country |
-| Trust the data | Expectations, a quarantine table and a quality scorecard |
-| One view of the customer | `customer_360` joins profile, accounts, activity and alerts |
+| Architecture | Bronze, Silver, and Gold medallion pipeline |
+| Ingestion | Auto Loader from date-stamped CSV files in a Unity Catalog volume |
+| Data history | Auto CDC with SCD Type 2 customer history and SCD Type 1 account records |
+| Data quality | Pipeline expectations, rejected-row quarantine, orphan counts, and a quality scorecard |
+| Monitoring | Large amount, high-risk country, structuring, and velocity rules |
+| Deployment | Databricks Asset Bundles with separate dev and prod targets |
+| Verification | 15 automated checks in `expected_results.json` |
+
+## Skills demonstrated
+
+- SQL-based Lakeflow Spark Declarative Pipeline development
+- Auto Loader and Delta Lake streaming tables
+- Auto CDC with SCD Type 1 and SCD Type 2 patterns
+- Unity Catalog schemas, volumes, and governed data assets
+- Databricks Asset Bundle deployment and environment configuration
+- Data-quality expectations and quarantine for rejected records
+- Rule-based AML and fraud screening
+- Synthetic-data generation and pipeline result verification
+
+## Why this project exists
+
+Banks need to identify suspicious activity, demonstrate that data is trustworthy, and preserve historical customer context for each transaction. This project implements a realistic analytics and monitoring layer that answers four core needs:
+
+| Business need | Pipeline output |
+|---|---|
+| Detect suspicious transactions | `suspicious_transactions` |
+| Preserve customer history | SCD Type 2 risk rating, KYC status, and country history |
+| Improve trust in the data | Data expectations, quarantine, and `banking_data_quality` |
+| Create one customer view | `customer_360` joins profile, accounts, activity, and alerts |
 
 ## Where this fits in a bank's architecture
 
-This pipeline is the **analytics and monitoring layer** that sits between the bank's operational systems and its compliance and reporting teams. Green boxes are implemented in this repository; grey dashed boxes show where typical bank systems would connect.
+The implemented pipeline sits between operational source feeds and compliance or reporting consumers. Green components are implemented in this repository; gray components are illustrative and not included.
 
 ```mermaid
 flowchart LR
@@ -39,7 +58,7 @@ flowchart LR
         KYC["KYC and CRM"]
     end
 
-    subgraph ING["Ingestion"]
+    subgraph ING[Ingestion]
         FILES["Date-stamped CSV files<br/>in a Unity Catalog volume<br/>IMPLEMENTED"]
         FUT["Streaming and connectors<br/>Kafka, Lakeflow Connect, Zerobus<br/>NOT IMPLEMENTED"]
     end
@@ -71,27 +90,27 @@ flowchart LR
     PIPE -.-> CASE
 
     classDef done fill:#0b6e4f,stroke:#0b6e4f,color:#ffffff
-    classDef todo fill:#eeeeee,stroke:#999999,color:#444444,stroke-dasharray: 5 5
+    classDef todo fill:#eeeeee,stroke:#999999,color:#444444,stroke-dasharray:5 5
     class FILES,PIPE,UC done
     class CORE,CARD,CHAN,KYC,FUT,AML,BI,REG,CASE todo
 ```
 
-**What is real and what is not:** only the file ingestion, the pipeline and the Unity Catalog governance are built here. The source systems, streaming connectors, dashboards and case management are shown for context, so you can see where each would plug in.
+**Implemented scope:** CSV file ingestion, the medallion pipeline, data-quality outputs, and Unity Catalog governance. Source systems, streaming connectors, dashboards, and case-management integrations are illustrative and not provided.
 
 ## Medallion architecture
 
 ```mermaid
 flowchart LR
-    subgraph L["Landing volume"]
-        LC["customers/"]
-        LA["accounts/"]
-        LT["transactions/"]
+    subgraph L[Landing volume]
+        LC[customers/]
+        LA[accounts/]
+        LT[transactions/]
     end
 
     subgraph B["BRONZE - raw, as received"]
-        BC["customers_bronze"]
-        BA["accounts_bronze"]
-        BT["transactions_bronze"]
+        BC[customers_bronze]
+        BA[accounts_bronze]
+        BT[transactions_bronze]
     end
 
     subgraph S["SILVER - cleaned and validated"]
@@ -103,10 +122,10 @@ flowchart LR
     end
 
     subgraph G["GOLD - business ready"]
-        GS["suspicious_transactions"]
-        G3["customer_360"]
-        GD["daily_transaction_summary"]
-        GQ["banking_data_quality"]
+        GS[suspicious_transactions]
+        G3[customer_360]
+        GD[daily_transaction_summary]
+        GQ[banking_data_quality]
     end
 
     LC -->|Auto Loader| BC
@@ -135,85 +154,139 @@ flowchart LR
     G3 --> GQ
 ```
 
-| Layer | Schema | Dataset | Type | Purpose |
+| Layer | Schema | Dataset | Implementation | Purpose |
 |---|---|---|---|---|
-| Landing | volume folder | `customers/`, `accounts/`, `transactions/` | Files | Date-stamped CSV drops, one folder per feed |
-| Bronze | `customer_bronze` | `customers_bronze`, `accounts_bronze`, `transactions_bronze` | Streaming tables | Raw rows via Auto Loader, plus source file and ingestion time |
-| Silver | `customer_silver` | `customers_silver` | Streaming table, Auto CDC SCD Type 2 | Customer history: risk rating, KYC and country changes |
-| Silver | `customer_silver` | `accounts_silver` | Streaming table, Auto CDC SCD Type 1 | Current account records |
-| Silver | `customer_silver` | `transactions_valid`, `transactions_silver` | Streaming tables | Expectations, then deduplication by `transaction_id` |
-| Silver | `customer_silver` | `transactions_quarantine` | Streaming table | Rejected transactions with the reasons |
-| Gold | `customer_gold` | `suspicious_transactions` | Materialized view | Rule-based AML and fraud flags |
-| Gold | `customer_gold` | `customer_360` | Materialized view | Profile, accounts, activity, alert counts, active-without-valid-KYC flag |
-| Gold | `customer_gold` | `daily_transaction_summary` | Materialized view | Volume and value by day, channel and direction |
-| Gold | `customer_gold` | `banking_data_quality` | Materialized view | Row counts and quality metrics for every layer |
+| Landing | Volume folder | `customers/`, `accounts/`, `transactions/` | Date-stamped CSV files | Separate source feeds |
+| Bronze | `customer_bronze` | `customers_bronze`, `accounts_bronze`, `transactions_bronze` | Streaming tables + Auto Loader | Preserve raw rows and ingestion metadata |
+| Silver | `customer_silver` | `customers_silver` | Streaming table + Auto CDC SCD Type 2 | Historical customer risk, KYC, and country |
+| Silver | `customer_silver` | `accounts_silver` | Streaming table + Auto CDC SCD Type 1 | Current account state |
+| Silver | `customer_silver` | `transactions_valid`, `transactions_silver` | Streaming tables | Apply expectations, then deduplicate by `transaction_id` |
+| Silver | `customer_silver` | `transactions_quarantine` | Streaming table | Store rejected transactions and rejection reasons |
+| Gold | `customer_gold` | `suspicious_transactions` | Materialized view | Apply AML and fraud rules |
+| Gold | `customer_gold` | `customer_360` | Materialized view | Combine customer, account, activity, and alert data |
+| Gold | `customer_gold` | `daily_transaction_summary` | Materialized view | Summarize volume and value by day, channel, and direction |
+| Gold | `customer_gold` | `banking_data_quality` | Materialized view | Report row counts and quality metrics across the pipeline |
 
-The schemas keep the names `customer_bronze`, `customer_silver` and `customer_gold` so earlier deployments are not recreated.
+The compatibility schemas `customer_bronze`, `customer_silver`, and `customer_gold` are retained so existing deployments are not recreated.
+
+## Key engineering decisions
+
+- **SCD Type 2 for customers** preserves historical risk, KYC, and country values instead of overwriting the profile that was valid when a transaction occurred.
+- **SCD Type 1 for accounts** keeps account metadata focused on the current state while transaction history remains in fact-style tables.
+- **Expectations plus quarantine** separate structurally invalid transactions without losing their rejection details.
+- **Deduplication after validation** produces one canonical silver transaction per `transaction_id`.
+- **Date-stamped file names** are required because Auto Loader ingests new files and may skip or double-process overwritten files.
+- **A quality scorecard** makes pipeline health and data completeness visible as a single governed output.
+- **Dev names are prefixed** with `dev_<user>` so development assets do not collide with production assets.
 
 ## Detection rules
+
+These rules are demonstration logic, not approved AML or fraud policies.
 
 | Rule | Fires when | Severity |
 |---|---|---|
 | `LARGE_AMOUNT` | A transaction is 50,000 or more | High |
-| `HIGH_RISK_COUNTRY` | The counterparty country is IR, KP, SY or MM | High |
-| `STRUCTURING` | 3 or more cash deposits of 9,000 to 9,999.99 on one account within 7 days | High |
-| `VELOCITY` | 5 or more card payments on one account within 10 minutes | Medium |
+| `HIGH_RISK_COUNTRY` | The counterparty country is IR, KP, SY, or MM | High |
+| `STRUCTURING` | An account has 3 or more cash deposits from 9,000 to 9,999.99 within 7 days | High |
+| `VELOCITY` | An account has 5 or more card payments within 10 minutes | Medium |
 
-## Data quality rules
+## Data quality behavior
 
-- A transaction with no account, a missing or non-positive amount, or no timestamp is **dropped from silver and written to `transactions_quarantine`** with the reasons.
-- Unknown channel or direction values raise a **warning** but the row is kept.
+- Transactions with no account, a missing or non-positive amount, or no timestamp are removed from silver and written to `transactions_quarantine` with reasons.
+- Unknown channel or direction values raise warnings but retain the transaction.
 - Duplicate `transaction_id` values are collapsed to one row.
-- Transactions for an account that does not exist are kept and **counted as orphans** in the scorecard.
+- Transactions referencing an unknown account are retained and counted as orphans in the quality scorecard.
+
+## Validation
+
+The generator creates deterministic synthetic feeds plus [data/banking_synthetic-2026-12-09/expected_results.json](data/banking_synthetic-2026-12-09/expected_results.json).
+
+The pipeline was deployed and run in both dev and prod. **All 15 expected metrics matched** in both environments, including results for bronze ingestion, silver validation, quarantine, customer history, monitoring rules, customer 360, and data quality.
 
 ## Repository layout
 
-```
-databricks.yml                              bundle, targets, catalog and landing_path variables
-resources/unity_catalog.yml                 schemas and volumes
-resources/customer_medallion.pipeline.yml   serverless pipeline (resource key kept for compatibility)
-resources/customer_medallion.job.yml        job that refreshes the pipeline
-src/customer_medallion/transformations/     one SQL file per concern (01-09)
-scripts/generate_banking_data-2026-12-09.py synthetic data generator (never overwrites files)
-data/banking_synthetic-2026-12-09/          generated CSVs and expected_results.json
-```
+- [databricks.yml](databricks.yml) - targets, catalog, and landing volume configuration
+- [resources/unity_catalog.yml](resources/unity_catalog.yml) - schemas and volumes
+- [resources/customer_medallion.pipeline.yml](resources/customer_medallion.pipeline.yml) - serverless Lakeflow pipeline
+- [resources/customer_medallion.job.yml](resources/customer_medallion.job.yml) - pipeline refresh job
+- [src/customer_medallion/transformations/](src/customer_medallion/transformations/) - nine SQL transformation files
+- [scripts/generate_banking_data-2026-12-09.py](scripts/generate_banking_data-2026-12-09.py) - synthetic data generator
+- [data/banking_synthetic-2026-12-09/](data/banking_synthetic-2026-12-09/) - generated CSVs and expected results
 
-## Setup
+## Prerequisites
 
-1. Install the [Databricks CLI](https://docs.databricks.com/dev-tools/cli/install.html) and run `databricks auth login --host <your-workspace-url>`.
-2. In `databricks.yml`, replace `https://<your-workspace>.cloud.databricks.com` (both targets) with your workspace URL.
-3. Check the `catalog` and `landing_path` variables. `landing_path` must be an existing Unity Catalog volume folder containing `customers/`, `accounts/` and `transactions/` subfolders.
+- Databricks workspace with Unity Catalog enabled
+- [Databricks CLI](https://docs.databricks.com/dev-tools/cli/install.html)
+- Python for the synthetic data generator
+- Permission to create schemas and volumes in the target catalog
+- An existing Unity Catalog volume containing `customers/`, `accounts/`, and `transactions/` subfolders
 
-## Run it
+## Configure and reproduce
 
-```bash
-python scripts/generate_banking_data-2026-12-09.py data/<new-folder>     # refuses to overwrite
-databricks bundle validate -t dev
-databricks bundle deploy   -t dev
-# upload the generated files into <landing_path>/{customers,accounts,transactions}/ with NEW date-stamped names
-databricks bundle run customer_medallion -t dev
-```
+1. Authenticate with Databricks:
 
-`expected_results.json` holds the exact answers the pipeline should produce for the generated data. All 15 checked metrics matched in both the dev and prod runs.
+   ```bash
+   databricks auth login --host <your-workspace-url>
+   ```
 
-## Important
+2. Update the workspace URL in both targets in [databricks.yml](databricks.yml).
 
-- **Always use new, date-stamped file names** (for example `transactions-2026-12-09-batch01.csv`). Auto Loader ingests only new files; overwriting a file may be skipped or loaded twice.
-- **Dev mode prefixes names** (`dev_<user>_customer_bronze`, ...). Prod uses the plain names.
-- **Table type changes need a full refresh.** Deploying this version over an older deployment whose `customers_silver` or `customers_bronze` had a different type or shape requires `--full-refresh-all` or a targeted refresh. A full refresh rebuilds those tables from the files in the landing folders.
+3. Review the `catalog` and `landing_path` variables. The landing path must point to an existing Unity Catalog volume folder.
 
-## Built with Claude Code
+4. Generate a new synthetic dataset:
 
-This is a **no-code, prompt-driven project**. It was built by describing what was needed in plain English to [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant (model: Claude Sonnet 5.5). Claude Code produced everything in this repository:
+   ```bash
+   python scripts/generate_banking_data-2026-12-09.py data/<new-folder>
+   ```
 
-- the Databricks Asset Bundle configuration (`databricks.yml` and `resources/`)
-- the nine SQL transformations of the Lakeflow pipeline
-- the synthetic data generator and its expected results
-- this documentation and its diagrams
+   The generator refuses to overwrite an existing folder.
 
-It also deployed the bundle to a Databricks workspace, ran the pipeline in dev and prod, and checked the results against the expected answers. Along the way it found and fixed real problems, such as dev-mode schema renaming and table-type changes that need a full refresh.
+5. Upload the generated CSV files to the matching landing subfolders using new date-stamped names:
 
-**A note on trust:** AI-generated code should be reviewed before you rely on it. The detection thresholds are demo values, and the repository contains no real customer data. Have a data engineer and your compliance team review it before any production use.
+   ```text
+   <landing_path>/customers/customers-2026-12-09-batch01.csv
+   <landing_path>/accounts/accounts-2026-12-09-batch01.csv
+   <landing_path>/transactions/transactions-2026-12-09-batch01.csv
+   ```
+
+6. Validate, deploy, and run the pipeline:
+
+   ```bash
+   databricks bundle validate -t dev
+   databricks bundle deploy -t dev
+   databricks bundle run customer_medallion -t dev
+   ```
+
+## Operational notes
+
+- **Use new date-stamped file names.** Auto Loader ingests new files; overwriting a file may be skipped or processed twice.
+- **Dev and prod are isolated by name.** Development assets use `dev_<user>_<asset>`, while production uses the plain asset names.
+- **Table type changes require a full refresh.** Deploying this version over an older deployment with a different shape or type for `customers_silver` or `customers_bronze` may require:
+
+  ```bash
+  databricks bundle run customer_medallion -t dev --full-refresh-all
+  ```
+
+- **Run and compare expected results** after changing transformations or detection rules. `expected_results.json` is the validation contract for the supplied dataset.
+
+## Scope and limitations
+
+- All customer, account, and transaction records are synthetic.
+- The detection thresholds are illustrative and require tuning and compliance review before real use.
+- This repository does not connect to operational systems or streaming sources.
+- Dashboards, investigator workflows, and case management are not implemented.
+- The project demonstrates an analytics and monitoring pattern rather than a production AML system.
+
+## AI-assisted development
+
+This project was built through prompt-driven development with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant. Claude Code helped create:
+
+- the Databricks Asset Bundle configuration under `databricks.yml` and `resources/`
+- the nine SQL transformations in the Lakeflow pipeline
+- the synthetic data generator and expected-result validation
+- the documentation and Mermaid diagrams
+
+It also assisted with deploying bundles, running the pipeline in dev and prod, diagnosing failures, and checking outputs against expected results. AI-generated code should still be reviewed by data engineering and compliance stakeholders before operational use.
 
 ## License
 
