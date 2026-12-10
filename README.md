@@ -49,6 +49,10 @@ Banks need to identify suspicious activity, demonstrate that data is trustworthy
 | Improve trust in the data | Expectations, quarantine, and `banking_data_quality` |
 | Create one customer view | `customer_360` combines profile, accounts, activity, and alerts |
 
+## Solution Architecture
+
+![Solution Architecture](docs/images/Banking Transaction Monitoring Architecture.png)
+
 ## Screenshots
 
 > The images are real screenshots of the synthetic data. See [docs/images](docs/images/README.md).
