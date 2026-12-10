@@ -6,6 +6,7 @@ To replace one, save your screenshot as a PNG with the **same file name**, overw
 
 | File | What to capture |
 |---|---|
+| `Banking Transaction Monitoring Architecture.png` | Architecture Diagram |
 | `dashboard-executive-summary-2026-12-10.png` | Dashboard page "Executive summary" |
 | `dashboard-alert-investigation-2026-12-10.png` | Dashboard page "Alert investigation" |
 | `dashboard-risk-scores-2026-12-10.png` | Dashboard page "Risk scores" |
