@@ -238,18 +238,9 @@ The commands below describe how to rerun this already-built solution in another 
 
 ## Built with Claude Code
 
-This project was created entirely through prompt-driven development with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant.
+This project was developed using AI-assisted engineering with Claude Code for solution implementation, deployment, testing, and documentation.
 
-Claude Code created the repository's configuration, SQL transformations, synthetic data generator, documentation, and diagrams. It then:
-
-- authenticated with the Databricks workspace
-- configured Unity Catalog resources
-- deployed the Asset Bundle
-- uploaded the synthetic data
-- ran the pipeline in both dev and prod
-- diagnosed deployment and pipeline issues
-- applied fixes and checked all 15 recorded metrics
-
+Architectural decisions, requirements, validation approach, and solution design were driven through iterative solution engineering and review.
 No implementation files were written manually. Generated code and configuration should still be reviewed by a data engineer or compliance specialist before operational use.
 
 ## License
