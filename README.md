@@ -3,7 +3,7 @@
 [![Delta Lake](https://img.shields.io/badge/Delta_Lake-00ADD8?style=for-the-badge&logo=delta&logoColor=white)](https://delta.io)
 [![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![Unity Catalog](https://img.shields.io/badge/Governance-Unity%20Catalog-green)](https://docs.databricks.com/aws/en/data-governance/unity-catalog/)
-[![LinkedIn](https://img.shields.io/badge/Connect-LinkedIn-blue?logo=linkedin)](https://www.linkedin.com/in/pawandubey1990/)
+[![Claude Code](https://img.shields.io/badge/Claude_Code-D97757?style=for-the-badge&logo=claude&logoColor=white)](https://claude.com/claude-code)
 
 # Banking Transaction Monitoring on Databricks
 
@@ -221,7 +221,9 @@ The pipeline was deployed and run in both dev and prod. **All 15 expected metric
 - Permission to create schemas and volumes in the target catalog
 - An existing Unity Catalog volume containing `customers/`, `accounts/`, and `transactions/` subfolders
 
-## Configure and reproduce
+## Reproduce the solution
+
+The following commands are optional instructions for rerunning this already-built solution in another workspace. The complete project was originally created and executed through natural-language prompts with Claude Code.
 
 1. Authenticate with Databricks:
 
@@ -277,16 +279,24 @@ The pipeline was deployed and run in both dev and prod. **All 15 expected metric
 - Dashboards, investigator workflows, and case management are not implemented.
 - The project demonstrates an analytics and monitoring pattern rather than a production AML system.
 
-## AI-assisted development
+## Built with Claude Code
 
-This project was built through prompt-driven development with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant. Claude Code helped create:
+This project was created entirely through prompt-driven development with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant.
 
-- the Databricks Asset Bundle configuration under `databricks.yml` and `resources/`
-- the nine SQL transformations in the Lakeflow pipeline
-- the synthetic data generator and expected-result validation
-- the documentation and Mermaid diagrams
+I provided Claude Code with the project requirements in natural language. Claude Code then:
 
-It also assisted with deploying bundles, running the pipeline in dev and prod, diagnosing failures, and checking outputs against expected results. AI-generated code should still be reviewed by data engineering and compliance stakeholders before operational use.
+- created the Databricks Asset Bundle configuration under `databricks.yml` and `resources/`
+- created the Unity Catalog schemas and volume resources
+- created the nine SQL transformations in the Lakeflow pipeline
+- created the synthetic data generator and expected-result validation
+- created this documentation and the Mermaid diagrams
+- authenticated with the Databricks workspace
+- deployed the bundle and uploaded the data
+- ran the pipeline in both dev and prod
+- diagnosed deployment and pipeline issues and applied fixes
+- checked the outputs against all 15 expected metrics
+
+No implementation files were written manually. The generated code and configuration should still be reviewed by a data engineer or compliance specialist before reuse in an operational environment.
 
 ## License
 
