@@ -1,21 +1,32 @@
 {
   "datasets": [
     {
-      "name": "ds_daily",
-      "displayName": "Daily transactions",
+      "name": "ds_overview",
+      "displayName": "Daily activity and alerts by channel",
       "queryLines": [
-        "SELECT txn_date, channel, direction, currency, txn_count, total_amount, avg_amount, max_amount ",
-        "FROM daily_transaction_summary"
+        "WITH d AS (SELECT txn_date, channel, SUM(txn_count) AS txn_count, SUM(total_amount) AS total_amount ",
+        "FROM daily_transaction_summary GROUP BY txn_date, channel), ",
+        "a AS (SELECT CAST(txn_timestamp AS DATE) AS txn_date, channel, COUNT(*) AS alert_count, SUM(amount) AS flagged_amount ",
+        "FROM suspicious_transactions GROUP BY CAST(txn_timestamp AS DATE), channel) ",
+        "SELECT d.txn_date, d.channel, d.txn_count, d.total_amount, COALESCE(a.alert_count, 0) AS alert_count, ",
+        "COALESCE(a.flagged_amount, 0) AS flagged_amount ",
+        "FROM d LEFT JOIN a ON d.txn_date = a.txn_date AND d.channel = a.channel"
+      ],
+      "columns": [
+        {
+          "displayName": "Alert Rate",
+          "description": "Alerts as a share of transactions",
+          "expression": "SUM(`alert_count`) * 1.0 / SUM(`txn_count`)"
+        }
       ]
     },
     {
       "name": "ds_alerts",
       "displayName": "Suspicious transactions",
       "queryLines": [
-        "SELECT s.transaction_id, s.account_id, s.customer_id, ",
-        "CONCAT(c.first_name, ' ', c.last_name) AS customer_name, c.risk_rating, c.kyc_status, ",
-        "CAST(s.txn_timestamp AS DATE) AS alert_date, s.amount, s.channel, s.counterparty_country, ",
-        "s.rule_name, s.severity ",
+        "SELECT s.transaction_id, s.account_id, s.customer_id, CONCAT(c.first_name, ' ', c.last_name) AS customer_name, ",
+        "c.risk_rating, c.kyc_status, CAST(s.txn_timestamp AS DATE) AS alert_date, s.amount, s.channel, ",
+        "s.counterparty_country, s.rule_name, s.severity, CASE WHEN s.severity = 'HIGH' THEN 1 ELSE 0 END AS is_high_severity ",
         "FROM suspicious_transactions s LEFT JOIN customer_360 c ON s.customer_id = c.customer_id"
       ]
     },
@@ -23,58 +34,82 @@
       "name": "ds_customers",
       "displayName": "Customers",
       "queryLines": [
-        "SELECT customer_id, risk_rating, kyc_status, country, alert_count, active_without_valid_kyc ",
+        "SELECT customer_id, risk_rating, kyc_status, country, alert_count, ",
+        "CASE WHEN alert_count > 0 THEN 1 ELSE 0 END AS has_alert, ",
+        "CASE WHEN active_without_valid_kyc THEN 1 ELSE 0 END AS kyc_gap, ",
+        "CASE WHEN risk_rating = 'HIGH' THEN 1 ELSE 0 END AS is_high_risk, ",
+        "CASE risk_rating WHEN 'HIGH' THEN '1 - HIGH' WHEN 'MEDIUM' THEN '2 - MEDIUM' ELSE '3 - LOW' END AS risk_rating_label ",
         "FROM customer_360"
       ]
     },
     {
       "name": "ds_kyc",
-      "displayName": "Active without valid KYC",
+      "displayName": "Active customers without valid KYC",
       "queryLines": [
-        "SELECT customer_id, CONCAT(first_name, ' ', last_name) AS customer_name, kyc_status, risk_rating, ",
-        "country, txn_count, alert_count ",
-        "FROM customer_360 WHERE active_without_valid_kyc ",
-        "ORDER BY alert_count DESC, txn_count DESC"
+        "SELECT customer_id, CONCAT(first_name, ' ', last_name) AS customer_name, kyc_status, risk_rating, country, txn_count, alert_count ",
+        "FROM customer_360 WHERE active_without_valid_kyc ORDER BY alert_count DESC, txn_count DESC"
       ]
     },
     {
-      "name": "ds_alerted",
-      "displayName": "Customers with alerts",
+      "name": "ds_health",
+      "displayName": "Pipeline health",
       "queryLines": [
-        "SELECT customer_id FROM customer_360 WHERE alert_count > 0"
+        "SELECT CAST(MAX(CASE WHEN metric = 'transactions_bronze_rows' THEN value END) AS BIGINT) AS transactions_ingested, ",
+        "CAST(MAX(CASE WHEN metric = 'transactions_silver_rows' THEN value END) AS BIGINT) AS valid_transactions, ",
+        "CAST(MAX(CASE WHEN metric = 'transactions_quarantined_rows' THEN value END) AS BIGINT) AS rejected_transactions, ",
+        "CAST(MAX(CASE WHEN metric = 'duplicate_rows_removed' THEN value END) AS BIGINT) AS duplicates_removed ",
+        "FROM banking_data_quality"
       ]
     },
     {
       "name": "ds_dq",
-      "displayName": "Data quality scorecard",
+      "displayName": "All data-quality metrics",
       "queryLines": [
         "SELECT metric, value FROM banking_data_quality ORDER BY metric"
       ]
     },
     {
-      "name": "ds_rejected",
-      "displayName": "Rejected transactions",
+      "name": "ds_risk",
+      "displayName": "Transaction risk scores",
       "queryLines": [
-        "SELECT value AS rejected_rows FROM banking_data_quality ",
-        "WHERE metric = 'transactions_quarantined_rows'"
+        "SELECT transaction_id, account_id, txn_timestamp, CAST(txn_timestamp AS DATE) AS txn_date, amount, ",
+        "risk_score, risk_rank, risk_band, ",
+        "CASE risk_band WHEN 'HIGH' THEN '1 - HIGH' WHEN 'MEDIUM' THEN '2 - MEDIUM' ELSE '3 - LOW' END AS risk_band_label, ",
+        "is_rule_flagged, ",
+        "CASE WHEN is_rule_flagged THEN 'Flagged by a rule' ELSE 'Not flagged by a rule' END AS rule_status, ",
+        "CASE WHEN risk_band = 'HIGH' THEN 1 ELSE 0 END AS is_high, ",
+        "CASE WHEN risk_band = 'MEDIUM' THEN 1 ELSE 0 END AS is_medium, ",
+        "CASE WHEN NOT is_rule_flagged AND risk_score >= 0.05 THEN 1 ELSE 0 END AS model_only ",
+        "FROM transaction_risk_scores"
+      ]
+    },
+    {
+      "name": "ds_review",
+      "displayName": "Model-only review queue",
+      "queryLines": [
+        "SELECT transaction_id, account_id, txn_timestamp, CAST(txn_timestamp AS DATE) AS txn_date, amount, ",
+        "risk_score, risk_band, top_factors ",
+        "FROM transaction_risk_scores ",
+        "WHERE NOT is_rule_flagged AND risk_score >= 0.05 ",
+        "ORDER BY risk_score DESC"
       ]
     }
   ],
   "pages": [
     {
       "name": "overview",
-      "displayName": "Overview",
+      "displayName": "Executive summary",
       "pageType": "PAGE_TYPE_CANVAS",
       "layoutVersion": "GRID_V1",
       "layout": [
         {
           "widget": {
-            "name": "hdr1",
+            "name": "hdr-exec",
             "multilineTextboxSpec": {
               "lines": [
                 "# Banking Transaction Monitoring\n",
                 "\n",
-                "AML and fraud screening across card, ATM, branch, online and wire channels. Synthetic data, 1 Nov - 4 Dec 2026. Use the filters to focus on a period or channel."
+                "Executive summary of AML and fraud screening across card, ATM, branch, online and wire channels. Synthetic data. Use the filters panel to focus on a period, channel or customer risk rating."
               ]
             }
           },
@@ -87,124 +122,18 @@
         },
         {
           "widget": {
-            "name": "flt_date",
-            "queries": [
-              {
-                "name": "flt_date_q0",
-                "query": {
-                  "datasetName": "ds_daily",
-                  "fields": [
-                    {
-                      "name": "txn_date",
-                      "expression": "`txn_date`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
-                "name": "flt_date_q1",
-                "query": {
-                  "datasetName": "ds_alerts",
-                  "fields": [
-                    {
-                      "name": "alert_date",
-                      "expression": "`alert_date`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "filter-date-range-picker",
-              "encodings": {
-                "fields": [
-                  {
-                    "fieldName": "txn_date",
-                    "displayName": "Date range",
-                    "queryName": "flt_date_q0"
-                  },
-                  {
-                    "fieldName": "alert_date",
-                    "displayName": "Date range",
-                    "queryName": "flt_date_q1"
-                  }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Date range"
-              }
+            "name": "sec-kpi",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Key figures"
+              ]
             }
           },
           "position": {
             "x": 0,
             "y": 2,
-            "width": 6,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "flt_channel",
-            "queries": [
-              {
-                "name": "flt_channel_q0",
-                "query": {
-                  "datasetName": "ds_daily",
-                  "fields": [
-                    {
-                      "name": "channel",
-                      "expression": "`channel`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
-                "name": "flt_channel_q1",
-                "query": {
-                  "datasetName": "ds_alerts",
-                  "fields": [
-                    {
-                      "name": "channel",
-                      "expression": "`channel`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "filter-multi-select",
-              "encodings": {
-                "fields": [
-                  {
-                    "fieldName": "channel",
-                    "displayName": "Channel",
-                    "queryName": "flt_channel_q0"
-                  },
-                  {
-                    "fieldName": "channel",
-                    "displayName": "Channel",
-                    "queryName": "flt_channel_q1"
-                  }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Channel"
-              }
-            }
-          },
-          "position": {
-            "x": 6,
-            "y": 2,
-            "width": 6,
-            "height": 2
+            "width": 12,
+            "height": 1
           }
         },
         {
@@ -214,15 +143,11 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "ds_daily",
+                  "datasetName": "ds_overview",
                   "fields": [
                     {
                       "name": "sum(txn_count)",
                       "expression": "SUM(`txn_count`)"
-                    },
-                    {
-                      "name": "daily(txn_date)",
-                      "expression": "DATE_TRUNC(\"DAY\", `txn_date`)"
                     }
                   ],
                   "disaggregated": false
@@ -235,18 +160,7 @@
               "encodings": {
                 "value": {
                   "fieldName": "sum(txn_count)",
-                  "displayName": "Transactions",
-                  "format": {
-                    "type": "number",
-                    "abbreviation": "compact",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 1
-                    }
-                  }
-                },
-                "period": {
-                  "fieldName": "daily(txn_date)"
+                  "displayName": "Transactions"
                 }
               },
               "frame": {
@@ -257,8 +171,8 @@
           },
           "position": {
             "x": 0,
-            "y": 4,
-            "width": 3,
+            "y": 3,
+            "width": 2,
             "height": 3
           }
         },
@@ -269,15 +183,11 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "ds_daily",
+                  "datasetName": "ds_overview",
                   "fields": [
                     {
                       "name": "sum(total_amount)",
                       "expression": "SUM(`total_amount`)"
-                    },
-                    {
-                      "name": "daily(txn_date)",
-                      "expression": "DATE_TRUNC(\"DAY\", `txn_date`)"
                     }
                   ],
                   "disaggregated": false
@@ -290,7 +200,7 @@
               "encodings": {
                 "value": {
                   "fieldName": "sum(total_amount)",
-                  "displayName": "Total value",
+                  "displayName": "Transaction value",
                   "format": {
                     "type": "number-currency",
                     "currencyCode": "USD",
@@ -300,21 +210,18 @@
                       "places": 2
                     }
                   }
-                },
-                "period": {
-                  "fieldName": "daily(txn_date)"
                 }
               },
               "frame": {
-                "title": "Total value",
+                "title": "Transaction value",
                 "showTitle": true
               }
             }
           },
           "position": {
-            "x": 3,
-            "y": 4,
-            "width": 3,
+            "x": 2,
+            "y": 3,
+            "width": 2,
             "height": 3
           }
         },
@@ -325,15 +232,11 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "ds_alerts",
+                  "datasetName": "ds_overview",
                   "fields": [
                     {
-                      "name": "count(transaction_id)",
-                      "expression": "COUNT(`transaction_id`)"
-                    },
-                    {
-                      "name": "daily(alert_date)",
-                      "expression": "DATE_TRUNC(\"DAY\", `alert_date`)"
+                      "name": "sum(alert_count)",
+                      "expression": "SUM(`alert_count`)"
                     }
                   ],
                   "disaggregated": false
@@ -345,29 +248,73 @@
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "count(transaction_id)",
-                  "displayName": "Suspicious alerts"
-                },
-                "period": {
-                  "fieldName": "daily(alert_date)"
+                  "fieldName": "sum(alert_count)",
+                  "displayName": "Alerts"
                 }
               },
               "frame": {
-                "title": "Suspicious alerts",
+                "title": "Alerts",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 3,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_overview",
+                  "fields": [
+                    {
+                      "name": "measure(Alert Rate)",
+                      "expression": "MEASURE(`Alert Rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(Alert Rate)",
+                  "displayName": "Alert rate",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Alert rate",
                 "showTitle": true
               }
             }
           },
           "position": {
             "x": 6,
-            "y": 4,
-            "width": 3,
+            "y": 3,
+            "width": 2,
             "height": 3
           }
         },
         {
           "widget": {
-            "name": "kpi-alerted-customers",
+            "name": "kpi-customers",
             "queries": [
               {
                 "name": "main_query",
@@ -389,20 +336,76 @@
               "encodings": {
                 "value": {
                   "fieldName": "countdistinct(customer_id)",
-                  "displayName": "Customers with alerts"
+                  "displayName": "Customers alerted"
                 }
               },
               "frame": {
-                "title": "Customers with alerts",
+                "title": "Customers alerted",
                 "showTitle": true
               }
             }
           },
           "position": {
-            "x": 9,
-            "y": 4,
-            "width": 3,
+            "x": 8,
+            "y": 3,
+            "width": 2,
             "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-rejected",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_health",
+                  "fields": [
+                    {
+                      "name": "rejected_transactions",
+                      "expression": "`rejected_transactions`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "rejected_transactions",
+                  "displayName": "Rejected records"
+                }
+              },
+              "frame": {
+                "title": "Rejected records",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 3,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "sec-time",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Activity and alerts over time"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 12,
+            "height": 1
           }
         },
         {
@@ -412,7 +415,7 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "ds_daily",
+                  "datasetName": "ds_overview",
                   "fields": [
                     {
                       "name": "daily(txn_date)",
@@ -461,8 +464,107 @@
           "position": {
             "x": 0,
             "y": 7,
-            "width": 8,
+            "width": 6,
             "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "trend-alerts",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_alerts",
+                  "fields": [
+                    {
+                      "name": "daily(alert_date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `alert_date`)"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "count(transaction_id)",
+                      "expression": "COUNT(`transaction_id`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "DATE_TRUNC(\"DAY\", `alert_date`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(alert_date)",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Date"
+                },
+                "y": {
+                  "fieldName": "count(transaction_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Alerts"
+                },
+                "color": {
+                  "fieldName": "severity",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "HIGH",
+                        "color": "#E5533D"
+                      },
+                      {
+                        "value": "MEDIUM",
+                        "color": "#F2A491"
+                      }
+                    ]
+                  },
+                  "legend": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "title": "Daily alerts by severity",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 7,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sec-where",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Where alerts come from"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 12,
+            "height": 1
           }
         },
         {
@@ -519,11 +621,11 @@
                     "mappings": [
                       {
                         "value": "HIGH",
-                        "color": "#FF7E5C"
+                        "color": "#E5533D"
                       },
                       {
                         "value": "MEDIUM",
-                        "color": "#FFA600"
+                        "color": "#F2A491"
                       }
                     ]
                   },
@@ -539,8 +641,8 @@
             }
           },
           "position": {
-            "x": 8,
-            "y": 7,
+            "x": 0,
+            "y": 14,
             "width": 4,
             "height": 6
           }
@@ -552,7 +654,7 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "ds_daily",
+                  "datasetName": "ds_overview",
                   "fields": [
                     {
                       "name": "channel",
@@ -572,13 +674,6 @@
               "widgetType": "bar",
               "encodings": {
                 "x": {
-                  "fieldName": "sum(txn_count)",
-                  "scale": {
-                    "type": "quantitative"
-                  },
-                  "displayName": "Transactions"
-                },
-                "y": {
                   "fieldName": "channel",
                   "scale": {
                     "type": "categorical",
@@ -587,19 +682,106 @@
                     }
                   },
                   "displayName": "Channel"
+                },
+                "y": {
+                  "fieldName": "sum(txn_count)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Transactions"
                 }
               },
               "frame": {
-                "title": "Volume by channel",
+                "title": "Transactions by channel",
                 "showTitle": true
               }
             }
           },
           "position": {
-            "x": 0,
-            "y": 13,
-            "width": 5,
+            "x": 4,
+            "y": 14,
+            "width": 4,
             "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rate-by-channel",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_overview",
+                  "fields": [
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    },
+                    {
+                      "name": "measure(Alert Rate)",
+                      "expression": "MEASURE(`Alert Rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "channel",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "value"
+                    }
+                  },
+                  "displayName": "Channel"
+                },
+                "y": {
+                  "fieldName": "measure(Alert Rate)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Alert rate",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Alert rate by channel",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 14,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sec-review",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Customers to review"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 20,
+            "width": 12,
+            "height": 1
           }
         },
         {
@@ -661,11 +843,11 @@
                   },
                   {
                     "fieldName": "risk_rating",
-                    "displayName": "Risk"
+                    "displayName": "Risk rating"
                   },
                   {
                     "fieldName": "kyc_status",
-                    "displayName": "KYC"
+                    "displayName": "KYC status"
                   },
                   {
                     "fieldName": "count(transaction_id)",
@@ -693,8 +875,979 @@
             }
           },
           "position": {
+            "x": 0,
+            "y": 21,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "alerts",
+      "displayName": "Alert investigation",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "hdr-alerts",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Alert investigation\n",
+                "\n",
+                "Drill into what was flagged, when, and why. Filter by rule or severity below."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "flt_rule",
+            "queries": [
+              {
+                "name": "flt_rule_q0",
+                "query": {
+                  "datasetName": "ds_alerts",
+                  "fields": [
+                    {
+                      "name": "rule_name",
+                      "expression": "`rule_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "rule_name",
+                    "displayName": "Rule",
+                    "queryName": "flt_rule_q0"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rule"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "flt_severity",
+            "queries": [
+              {
+                "name": "flt_severity_q0",
+                "query": {
+                  "datasetName": "ds_alerts",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "flt_severity_q0"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-high-sev",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_alerts",
+                  "fields": [
+                    {
+                      "name": "sum(is_high_severity)",
+                      "expression": "SUM(`is_high_severity`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(is_high_severity)",
+                  "displayName": "High-severity alerts"
+                }
+              },
+              "frame": {
+                "title": "High-severity alerts",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-flagged",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_alerts",
+                  "fields": [
+                    {
+                      "name": "sum(amount)",
+                      "expression": "SUM(`amount`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(amount)",
+                  "displayName": "Flagged value",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Flagged value",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 4,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-largest",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_alerts",
+                  "fields": [
+                    {
+                      "name": "max(amount)",
+                      "expression": "MAX(`amount`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(amount)",
+                  "displayName": "Largest flagged transaction",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Largest flagged transaction",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-accounts",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_alerts",
+                  "fields": [
+                    {
+                      "name": "countdistinct(account_id)",
+                      "expression": "COUNT(DISTINCT `account_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(account_id)",
+                  "displayName": "Accounts with alerts"
+                }
+              },
+              "frame": {
+                "title": "Accounts with alerts",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 4,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "sec-patterns",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Alert patterns"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "alerts-by-day-rule",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_alerts",
+                  "fields": [
+                    {
+                      "name": "daily(alert_date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `alert_date`)"
+                    },
+                    {
+                      "name": "rule_name",
+                      "expression": "`rule_name`"
+                    },
+                    {
+                      "name": "count(transaction_id)",
+                      "expression": "COUNT(`transaction_id`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "DATE_TRUNC(\"DAY\", `alert_date`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(alert_date)",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Date"
+                },
+                "y": {
+                  "fieldName": "count(transaction_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Alerts"
+                },
+                "color": {
+                  "fieldName": "rule_name",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "legend": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "title": "Daily alerts by rule",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 8,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "alerts-by-country",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_alerts",
+                  "fields": [
+                    {
+                      "name": "counterparty_country",
+                      "expression": "`counterparty_country`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "count(transaction_id)",
+                      "expression": "COUNT(`transaction_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "counterparty_country",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "value"
+                    }
+                  },
+                  "displayName": "Counterparty country"
+                },
+                "y": {
+                  "fieldName": "count(transaction_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Alerts"
+                },
+                "color": {
+                  "fieldName": "severity",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "HIGH",
+                        "color": "#E5533D"
+                      },
+                      {
+                        "value": "MEDIUM",
+                        "color": "#F2A491"
+                      }
+                    ]
+                  },
+                  "legend": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "title": "Alerts by counterparty country",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 8,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sec-detail",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Alert detail"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "alert-detail",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_alerts",
+                  "fields": [
+                    {
+                      "name": "alert_date",
+                      "expression": "`alert_date`"
+                    },
+                    {
+                      "name": "transaction_id",
+                      "expression": "`transaction_id`"
+                    },
+                    {
+                      "name": "account_id",
+                      "expression": "`account_id`"
+                    },
+                    {
+                      "name": "customer_name",
+                      "expression": "`customer_name`"
+                    },
+                    {
+                      "name": "rule_name",
+                      "expression": "`rule_name`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    },
+                    {
+                      "name": "counterparty_country",
+                      "expression": "`counterparty_country`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "`amount`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`alert_date`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "alert_date",
+                    "displayName": "Date"
+                  },
+                  {
+                    "fieldName": "transaction_id",
+                    "displayName": "Transaction"
+                  },
+                  {
+                    "fieldName": "account_id",
+                    "displayName": "Account"
+                  },
+                  {
+                    "fieldName": "customer_name",
+                    "displayName": "Customer"
+                  },
+                  {
+                    "fieldName": "rule_name",
+                    "displayName": "Rule"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity"
+                  },
+                  {
+                    "fieldName": "channel",
+                    "displayName": "Channel"
+                  },
+                  {
+                    "fieldName": "counterparty_country",
+                    "displayName": "Country"
+                  },
+                  {
+                    "fieldName": "amount",
+                    "displayName": "Amount",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Flagged transactions"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 8
+          }
+        }
+      ]
+    },
+    {
+      "name": "risk",
+      "displayName": "Risk scores",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "hdr3",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Risk scores\n",
+                "\n",
+                "A model ranks every transaction by how alert-like it looks, so reviewers can start with the riskiest."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "note3",
+            "multilineTextboxSpec": {
+              "lines": [
+                "**Read with care.** There are no confirmed fraud labels, so the model learns from the rule alerts. Scores show how closely a transaction resembles flagged activity. They help prioritise review and are not proof of fraud. Unflagged transactions scoring 0.05 or higher form the model-only review queue."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-high",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_risk",
+                  "fields": [
+                    {
+                      "name": "sum(is_high)",
+                      "expression": "SUM(`is_high`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(is_high)",
+                  "displayName": "HIGH risk transactions"
+                }
+              },
+              "frame": {
+                "title": "HIGH risk transactions",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-medium",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_risk",
+                  "fields": [
+                    {
+                      "name": "sum(is_medium)",
+                      "expression": "SUM(`is_medium`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(is_medium)",
+                  "displayName": "MEDIUM risk transactions"
+                }
+              },
+              "frame": {
+                "title": "MEDIUM risk transactions",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 4,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-model-only",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_risk",
+                  "fields": [
+                    {
+                      "name": "sum(model_only)",
+                      "expression": "SUM(`model_only`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(model_only)",
+                  "displayName": "Model-only review items"
+                }
+              },
+              "frame": {
+                "title": "Model-only review items",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 4,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "sec-bands",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Scores against rule alerts"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "band-by-rule",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_risk",
+                  "fields": [
+                    {
+                      "name": "risk_band_label",
+                      "expression": "`risk_band_label`"
+                    },
+                    {
+                      "name": "rule_status",
+                      "expression": "`rule_status`"
+                    },
+                    {
+                      "name": "count(transaction_id)",
+                      "expression": "COUNT(`transaction_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "risk_band_label",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "1 - HIGH",
+                        "2 - MEDIUM",
+                        "3 - LOW"
+                      ]
+                    }
+                  },
+                  "displayName": "Risk band"
+                },
+                "y": {
+                  "fieldName": "count(transaction_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Transactions"
+                },
+                "color": {
+                  "fieldName": "rule_status",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Flagged by a rule",
+                        "color": "#E5533D"
+                      },
+                      {
+                        "value": "Not flagged by a rule",
+                        "color": "#2B6CB0"
+                      }
+                    ]
+                  },
+                  "legend": {
+                    "hideTitle": true
+                  }
+                }
+              },
+              "frame": {
+                "title": "Risk band vs rule alerts",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 5,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "review-queue",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_review",
+                  "fields": [
+                    {
+                      "name": "transaction_id",
+                      "expression": "`transaction_id`"
+                    },
+                    {
+                      "name": "account_id",
+                      "expression": "`account_id`"
+                    },
+                    {
+                      "name": "txn_timestamp",
+                      "expression": "`txn_timestamp`"
+                    },
+                    {
+                      "name": "amount",
+                      "expression": "`amount`"
+                    },
+                    {
+                      "name": "risk_score",
+                      "expression": "`risk_score`"
+                    },
+                    {
+                      "name": "risk_band",
+                      "expression": "`risk_band`"
+                    },
+                    {
+                      "name": "top_factors",
+                      "expression": "`top_factors`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`risk_score`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "transaction_id",
+                    "displayName": "Transaction"
+                  },
+                  {
+                    "fieldName": "account_id",
+                    "displayName": "Account"
+                  },
+                  {
+                    "fieldName": "txn_timestamp",
+                    "displayName": "Time"
+                  },
+                  {
+                    "fieldName": "amount",
+                    "displayName": "Amount",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "risk_score",
+                    "displayName": "Risk score",
+                    "format": {
+                      "type": "number",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 3
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "risk_band",
+                    "displayName": "Band"
+                  },
+                  {
+                    "fieldName": "top_factors",
+                    "displayName": "Top factors"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Review queue: not flagged by any rule, score 0.05 or higher"
+              }
+            }
+          },
+          "position": {
             "x": 5,
-            "y": 13,
+            "y": 8,
             "width": 7,
             "height": 6
           }
@@ -709,12 +1862,12 @@
       "layout": [
         {
           "widget": {
-            "name": "hdr2",
+            "name": "hdr4",
             "multilineTextboxSpec": {
               "lines": [
                 "# Customers and data quality\n",
                 "\n",
-                "Who the customers are, which active customers lack valid KYC, and how clean the data is at each layer."
+                "Who the customers are, where KYC gaps sit, and how healthy the data pipeline is. Customer figures reflect the latest state and respond to the risk-rating filter only."
               ]
             }
           },
@@ -727,7 +1880,23 @@
         },
         {
           "widget": {
-            "name": "kpi-customers",
+            "name": "sec-cust",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Customer risk"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-customers-all",
             "queries": [
               {
                 "name": "main_query",
@@ -760,23 +1929,23 @@
           },
           "position": {
             "x": 0,
-            "y": 2,
+            "y": 3,
             "width": 3,
             "height": 3
           }
         },
         {
           "widget": {
-            "name": "kpi-alerted",
+            "name": "kpi-high-risk",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "ds_alerted",
+                  "datasetName": "ds_customers",
                   "fields": [
                     {
-                      "name": "count(customer_id)",
-                      "expression": "COUNT(`customer_id`)"
+                      "name": "sum(is_high_risk)",
+                      "expression": "SUM(`is_high_risk`)"
                     }
                   ],
                   "disaggregated": false
@@ -788,7 +1957,47 @@
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "count(customer_id)",
+                  "fieldName": "sum(is_high_risk)",
+                  "displayName": "High-risk customers"
+                }
+              },
+              "frame": {
+                "title": "High-risk customers",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 3,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-with-alerts",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_customers",
+                  "fields": [
+                    {
+                      "name": "sum(has_alert)",
+                      "expression": "SUM(`has_alert`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(has_alert)",
                   "displayName": "Customers with alerts"
                 }
               },
@@ -799,8 +2008,8 @@
             }
           },
           "position": {
-            "x": 3,
-            "y": 2,
+            "x": 6,
+            "y": 3,
             "width": 3,
             "height": 3
           }
@@ -812,11 +2021,11 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "ds_kyc",
+                  "datasetName": "ds_customers",
                   "fields": [
                     {
-                      "name": "count(customer_id)",
-                      "expression": "COUNT(`customer_id`)"
+                      "name": "sum(kyc_gap)",
+                      "expression": "SUM(`kyc_gap`)"
                     }
                   ],
                   "disaggregated": false
@@ -828,7 +2037,7 @@
               "widgetType": "counter",
               "encodings": {
                 "value": {
-                  "fieldName": "count(customer_id)",
+                  "fieldName": "sum(kyc_gap)",
                   "displayName": "Active without valid KYC"
                 }
               },
@@ -839,48 +2048,8 @@
             }
           },
           "position": {
-            "x": 6,
-            "y": 2,
-            "width": 3,
-            "height": 3
-          }
-        },
-        {
-          "widget": {
-            "name": "kpi-rejected",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "ds_rejected",
-                  "fields": [
-                    {
-                      "name": "rejected_rows",
-                      "expression": "`rejected_rows`"
-                    }
-                  ],
-                  "disaggregated": true
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "counter",
-              "encodings": {
-                "value": {
-                  "fieldName": "rejected_rows",
-                  "displayName": "Rejected transactions"
-                }
-              },
-              "frame": {
-                "title": "Rejected transactions",
-                "showTitle": true
-              }
-            }
-          },
-          "position": {
             "x": 9,
-            "y": 2,
+            "y": 3,
             "width": 3,
             "height": 3
           }
@@ -895,8 +2064,8 @@
                   "datasetName": "ds_customers",
                   "fields": [
                     {
-                      "name": "risk_rating",
-                      "expression": "`risk_rating`"
+                      "name": "risk_rating_label",
+                      "expression": "`risk_rating_label`"
                     },
                     {
                       "name": "count(customer_id)",
@@ -912,15 +2081,15 @@
               "widgetType": "bar",
               "encodings": {
                 "x": {
-                  "fieldName": "risk_rating",
+                  "fieldName": "risk_rating_label",
                   "scale": {
                     "type": "categorical",
                     "sort": {
                       "by": "custom-order",
                       "orderedValues": [
-                        "LOW",
-                        "MEDIUM",
-                        "HIGH"
+                        "1 - HIGH",
+                        "2 - MEDIUM",
+                        "3 - LOW"
                       ]
                     }
                   },
@@ -932,29 +2101,6 @@
                     "type": "quantitative"
                   },
                   "displayName": "Customers"
-                },
-                "color": {
-                  "fieldName": "risk_rating",
-                  "scale": {
-                    "type": "categorical",
-                    "mappings": [
-                      {
-                        "value": "HIGH",
-                        "color": "#FF7E5C"
-                      },
-                      {
-                        "value": "MEDIUM",
-                        "color": "#FFA600"
-                      },
-                      {
-                        "value": "LOW",
-                        "color": "#99DDB4"
-                      }
-                    ]
-                  },
-                  "legend": {
-                    "hideTitle": true
-                  }
                 }
               },
               "frame": {
@@ -965,9 +2111,82 @@
           },
           "position": {
             "x": 0,
-            "y": 5,
-            "width": 4,
+            "y": 6,
+            "width": 6,
             "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "customers-by-kyc",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_customers",
+                  "fields": [
+                    {
+                      "name": "kyc_status",
+                      "expression": "`kyc_status`"
+                    },
+                    {
+                      "name": "count(customer_id)",
+                      "expression": "COUNT(`customer_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "kyc_status",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "value"
+                    }
+                  },
+                  "displayName": "KYC status"
+                },
+                "y": {
+                  "fieldName": "count(customer_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Customers"
+                }
+              },
+              "frame": {
+                "title": "Customers by KYC status",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sec-kyc",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### KYC exposure"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 12,
+            "height": 1
           }
         },
         {
@@ -1031,7 +2250,7 @@
                   },
                   {
                     "fieldName": "risk_rating",
-                    "displayName": "Risk"
+                    "displayName": "Risk rating"
                   },
                   {
                     "fieldName": "country",
@@ -1049,15 +2268,207 @@
               },
               "frame": {
                 "showTitle": true,
-                "title": "Active customers without valid KYC"
+                "title": "Active customers without valid KYC, most alerts first"
               }
             }
           },
           "position": {
-            "x": 4,
-            "y": 5,
-            "width": 8,
+            "x": 0,
+            "y": 13,
+            "width": 12,
             "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sec-health",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Pipeline health"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-ingested",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_health",
+                  "fields": [
+                    {
+                      "name": "transactions_ingested",
+                      "expression": "`transactions_ingested`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "transactions_ingested",
+                  "displayName": "Transactions ingested"
+                }
+              },
+              "frame": {
+                "title": "Transactions ingested",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 20,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-valid",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_health",
+                  "fields": [
+                    {
+                      "name": "valid_transactions",
+                      "expression": "`valid_transactions`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "valid_transactions",
+                  "displayName": "Valid transactions"
+                }
+              },
+              "frame": {
+                "title": "Valid transactions",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 20,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-quarantined",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_health",
+                  "fields": [
+                    {
+                      "name": "rejected_transactions",
+                      "expression": "`rejected_transactions`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "rejected_transactions",
+                  "displayName": "Rejected to quarantine"
+                }
+              },
+              "frame": {
+                "title": "Rejected to quarantine",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 20,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-duplicates",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_health",
+                  "fields": [
+                    {
+                      "name": "duplicates_removed",
+                      "expression": "`duplicates_removed`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "duplicates_removed",
+                  "displayName": "Duplicates removed"
+                }
+              },
+              "frame": {
+                "title": "Duplicates removed",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 20,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "sec-dq",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### All data-quality metrics"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 23,
+            "width": 12,
+            "height": 1
           }
         },
         {
@@ -1078,7 +2489,13 @@
                       "expression": "`value`"
                     }
                   ],
-                  "disaggregated": true
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`metric`"
+                    }
+                  ]
                 }
               }
             ],
@@ -1099,15 +2516,260 @@
               },
               "frame": {
                 "showTitle": true,
-                "title": "Data quality scorecard (every layer)"
+                "title": "Pipeline metrics"
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 11,
+            "y": 24,
             "width": 12,
             "height": 8
+          }
+        }
+      ]
+    },
+    {
+      "name": "filters",
+      "displayName": "Filters",
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "flt_date",
+            "queries": [
+              {
+                "name": "flt_date_q0",
+                "query": {
+                  "datasetName": "ds_overview",
+                  "fields": [
+                    {
+                      "name": "txn_date",
+                      "expression": "`txn_date`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "flt_date_q1",
+                "query": {
+                  "datasetName": "ds_alerts",
+                  "fields": [
+                    {
+                      "name": "alert_date",
+                      "expression": "`alert_date`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "flt_date_q2",
+                "query": {
+                  "datasetName": "ds_risk",
+                  "fields": [
+                    {
+                      "name": "txn_date",
+                      "expression": "`txn_date`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "flt_date_q3",
+                "query": {
+                  "datasetName": "ds_review",
+                  "fields": [
+                    {
+                      "name": "txn_date",
+                      "expression": "`txn_date`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "txn_date",
+                    "displayName": "Date range",
+                    "queryName": "flt_date_q0"
+                  },
+                  {
+                    "fieldName": "alert_date",
+                    "displayName": "Date range",
+                    "queryName": "flt_date_q1"
+                  },
+                  {
+                    "fieldName": "txn_date",
+                    "displayName": "Date range",
+                    "queryName": "flt_date_q2"
+                  },
+                  {
+                    "fieldName": "txn_date",
+                    "displayName": "Date range",
+                    "queryName": "flt_date_q3"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Date range"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "flt_channel",
+            "queries": [
+              {
+                "name": "flt_channel_q0",
+                "query": {
+                  "datasetName": "ds_overview",
+                  "fields": [
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "flt_channel_q1",
+                "query": {
+                  "datasetName": "ds_alerts",
+                  "fields": [
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "channel",
+                    "displayName": "Channel",
+                    "queryName": "flt_channel_q0"
+                  },
+                  {
+                    "fieldName": "channel",
+                    "displayName": "Channel",
+                    "queryName": "flt_channel_q1"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Channel"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "flt_risk",
+            "queries": [
+              {
+                "name": "flt_risk_q0",
+                "query": {
+                  "datasetName": "ds_alerts",
+                  "fields": [
+                    {
+                      "name": "risk_rating",
+                      "expression": "`risk_rating`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "flt_risk_q1",
+                "query": {
+                  "datasetName": "ds_customers",
+                  "fields": [
+                    {
+                      "name": "risk_rating",
+                      "expression": "`risk_rating`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "flt_risk_q2",
+                "query": {
+                  "datasetName": "ds_kyc",
+                  "fields": [
+                    {
+                      "name": "risk_rating",
+                      "expression": "`risk_rating`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "risk_rating",
+                    "displayName": "Customer risk rating",
+                    "queryName": "flt_risk_q0"
+                  },
+                  {
+                    "fieldName": "risk_rating",
+                    "displayName": "Customer risk rating",
+                    "queryName": "flt_risk_q1"
+                  },
+                  {
+                    "fieldName": "risk_rating",
+                    "displayName": "Customer risk rating",
+                    "queryName": "flt_risk_q2"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Customer risk rating"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 2
           }
         }
       ]
@@ -1116,31 +2778,35 @@
   "uiSettings": {
     "theme": {
       "canvasBackgroundColor": {
-        "light": "#FCFCFC",
-        "dark": "#1F272D"
+        "light": "#F3F5F8",
+        "dark": "#0B1116"
       },
       "widgetBackgroundColor": {
         "light": "#FFFFFF",
         "dark": "#11171C"
       },
+      "widgetBorderColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
       "fontColor": {
-        "light": "#11171C",
+        "light": "#1B2733",
         "dark": "#E8ECF0"
       },
       "selectionColor": {
-        "light": "#2272B4",
+        "light": "#2B6CB0",
         "dark": "#8ACAFF"
       },
       "visualizationColors": [
-        "#4E79A7",
-        "#F28E2C",
-        "#76B7B2",
-        "#E15759",
-        "#59A14F",
-        "#EDC948",
-        "#B07AA1"
+        "#2B6CB0",
+        "#12A19A",
+        "#8E6BD1",
+        "#B7850B",
+        "#C2559B"
       ],
-      "widgetHeaderAlignment": "LEFT"
+      "widgetHeaderAlignment": "LEFT",
+      "fontFamily": "Inter",
+      "widgetCornerRadius": 10
     }
   }
 }

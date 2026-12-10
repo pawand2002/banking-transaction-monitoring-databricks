@@ -49,6 +49,30 @@ Banks need to identify suspicious activity, demonstrate that data is trustworthy
 | Improve trust in the data | Expectations, quarantine, and `banking_data_quality` |
 | Create one customer view | `customer_360` combines profile, accounts, activity, and alerts |
 
+## Screenshots
+
+> The images below are placeholders until real screenshots are added. See [docs/images](docs/images/README.md).
+
+**Executive summary dashboard**
+
+![Executive summary dashboard](docs/images/dashboard-executive-summary-2026-12-10.png)
+
+**Alert investigation dashboard**
+
+![Alert investigation dashboard](docs/images/dashboard-alert-investigation-2026-12-10.png)
+
+**Risk scores dashboard**
+
+![Risk scores dashboard](docs/images/dashboard-risk-scores-2026-12-10.png)
+
+**Customers and data quality dashboard**
+
+![Customers and data quality dashboard](docs/images/dashboard-customers-data-quality-2026-12-10.png)
+
+**Lakeflow pipeline graph**
+
+![Lakeflow pipeline graph](docs/images/pipeline-graph-2026-12-10.png)
+
 ## Medallion architecture
 
 ```mermaid
@@ -161,8 +185,13 @@ These rules are demonstration logic, not approved AML or fraud policies.
 
 An AI/BI (Lakeview) dashboard, **Banking Transaction Monitoring**, deploys with the bundle and reads the gold tables:
 
-- **Overview:** KPIs (transactions, total value, suspicious alerts, customers with alerts), daily volume trend, alerts by rule, volume by channel and the most alerted customers, with date-range and channel filters.
-- **Customers and data quality:** customers by risk rating, active customers without valid KYC, rejected transactions and the data quality scorecard.
+- **Executive summary:** six KPI tiles (transactions, value, alerts, alert rate, customers alerted, rejected records), daily volume and daily alerts by severity, alerts by rule, volume and alert rate by channel, and the most alerted customers.
+- **Alert investigation:** high-severity, flagged-value, largest-transaction and affected-account tiles, daily alerts by rule, alerts by counterparty country, and a flagged-transaction detail table, with rule and severity filters.
+- **Risk scores:** how the [fraud triage model](#fraud-triage-model) ranks transactions against the rule alerts, plus the model-only review queue.
+- **Customers and data quality:** customer counts by risk rating and KYC status, active customers without valid KYC, pipeline-health tiles (ingested, valid, rejected, duplicates removed), and the full metric table.
+- **Global filters:** date range, channel, and customer risk rating apply across every page that has those fields.
+
+Series colors were checked for color-blind separation and contrast in light and dark mode; coral is reserved for alerts.
 
 It runs on a SQL warehouse looked up by name (`Serverless Starter Warehouse`); change it in [resources/banking_monitoring.dashboard.yml](resources/banking_monitoring.dashboard.yml) if yours differs.
 
