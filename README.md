@@ -149,6 +149,15 @@ These rules are demonstration logic, not approved AML or fraud policies.
 - Duplicate `transaction_id` values are collapsed to one row.
 - Transactions referencing an unknown account are retained and counted as orphans in the quality scorecard.
 
+## Dashboard
+
+An AI/BI (Lakeview) dashboard, **Banking Transaction Monitoring**, deploys with the bundle and reads the gold tables:
+
+- **Overview:** KPIs (transactions, total value, suspicious alerts, customers with alerts), daily volume trend, alerts by rule, volume by channel and the most alerted customers, with date-range and channel filters.
+- **Customers and data quality:** customers by risk rating, active customers without valid KYC, rejected transactions and the data quality scorecard.
+
+It runs on a SQL warehouse looked up by name (`Serverless Starter Warehouse`); change it in [resources/banking_monitoring.dashboard.yml](resources/banking_monitoring.dashboard.yml) if yours differs.
+
 ## Validation
 
 The generator creates deterministic synthetic feeds plus [data/banking_synthetic-2026-12-09/expected_results.json](data/banking_synthetic-2026-12-09/expected_results.json).
@@ -161,6 +170,8 @@ The pipeline was deployed and run in both dev and prod. All 15 recorded metrics 
 - [resources/unity_catalog.yml](resources/unity_catalog.yml) - schemas and volumes
 - [resources/customer_medallion.pipeline.yml](resources/customer_medallion.pipeline.yml) - serverless Lakeflow pipeline
 - [resources/customer_medallion.job.yml](resources/customer_medallion.job.yml) - pipeline refresh job
+- [resources/banking_monitoring.dashboard.yml](resources/banking_monitoring.dashboard.yml) - AI/BI dashboard resource
+- [src/dashboards/](src/dashboards/) - dashboard definition (`.lvdash.json`)
 - [src/customer_medallion/transformations/](src/customer_medallion/transformations/) - SQL transformation files
 - [scripts/generate_banking_data-2026-12-09.py](scripts/generate_banking_data-2026-12-09.py) - synthetic data generator
 - [data/banking_synthetic-2026-12-09/](data/banking_synthetic-2026-12-09/) - generated CSVs and expected results
