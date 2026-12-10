@@ -51,7 +51,7 @@ Banks need to identify suspicious activity, demonstrate that data is trustworthy
 
 ## Solution Architecture
 
-![Solution Architecture](docs/images/Banking Transaction Monitoring Architecture.png)
+(docs/images/Banking Transaction Monitoring Architecture.png)
 
 ## Screenshots
 
