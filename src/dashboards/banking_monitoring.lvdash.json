@@ -438,7 +438,7 @@
             ],
             "spec": {
               "version": 3,
-              "widgetType": "line",
+              "widgetType": "bar",
               "encodings": {
                 "x": {
                   "fieldName": "daily(txn_date)",
@@ -457,6 +457,8 @@
               },
               "frame": {
                 "title": "Daily transaction volume",
+                "description": "Batch data ends 4 Dec; 10 Dec holds streamed demo events only.",
+                "showDescription": true,
                 "showTitle": true
               }
             }
